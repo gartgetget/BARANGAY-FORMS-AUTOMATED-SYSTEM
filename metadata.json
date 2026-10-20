@@ -1,0 +1,6 @@
+{
+  "name": "Barangay Kaong Document Request and Processing System",
+  "description": "Web-based document request, ID verification, and queue processing system for residents of Barangay Kaong, Silang, Cavite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

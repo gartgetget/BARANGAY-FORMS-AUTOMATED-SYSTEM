@@ -1,0 +1,326 @@
+import React, { useState } from 'react';
+import { Language, User } from '../types.ts';
+import { login, register } from '../api.ts';
+import { X, Lock, Mail, Phone, MapPin, User as UserIcon, CheckCircle, Shield, AlertCircle } from 'lucide-react';
+
+interface AuthModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  language: Language;
+  onAuthSuccess: (user: User) => void;
+}
+
+export const AuthModal: React.FC<AuthModalProps> = ({
+  isOpen,
+  onClose,
+  language,
+  onAuthSuccess,
+}) => {
+  const isFil = language === 'fil';
+  const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Login form state
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+
+  // Register form state
+  const [regFullName, setRegFullName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regContact, setRegContact] = useState('');
+  const [regPurok, setRegPurok] = useState('Purok 1');
+  const [regCivilStatus, setRegCivilStatus] = useState('Single');
+
+  if (!isOpen) return null;
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const data = await login(loginEmail, loginPassword);
+      onAuthSuccess(data.user);
+      onClose();
+    } catch (err: any) {
+      setError(err.message || 'Login failed. Please check your credentials.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const data = await register({
+        full_name: regFullName,
+        email: regEmail,
+        password: regPassword,
+        contact_number: regContact,
+        address_purok: `${regPurok}, Barangay Kaong`,
+        civil_status: regCivilStatus,
+      });
+      onAuthSuccess(data.user);
+      onClose();
+    } catch (err: any) {
+      setError(err.message || 'Registration failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 relative my-8">
+        {/* Close Button */}
+        <button
+          onClick={onClose}
+          className="absolute top-5 right-5 p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+          aria-label="Close"
+        >
+          <X className="w-5 h-5" />
+        </button>
+
+        {/* Modal Header */}
+        <div className="text-center mb-6">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-800 mb-3">
+            <Shield className="w-6 h-6" />
+          </div>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+            {isFil ? 'Tanggapan ng Barangay Kaong' : 'Barangay Kaong Portal'}
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-600 mt-1">
+            {isFil 
+              ? 'Ligtas at opisyal na portal para sa mga residente ng Kaong, Silang, Cavite'
+              : 'Secure municipal portal for residents of Kaong, Silang, Cavite'}
+          </p>
+        </div>
+
+        {/* Segmented Tab Bar */}
+        <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl mb-6">
+          <button
+            type="button"
+            onClick={() => { setActiveTab('login'); setError(null); }}
+            className={`py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all ${
+              activeTab === 'login' ? 'bg-white text-emerald-950 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {isFil ? 'Sign In' : 'Sign In'}
+          </button>
+          <button
+            type="button"
+            onClick={() => { setActiveTab('register'); setError(null); }}
+            className={`py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all ${
+              activeTab === 'register' ? 'bg-white text-emerald-950 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {isFil ? 'Rehistro ng Residente' : 'Register as Resident'}
+          </button>
+        </div>
+
+        {/* Error Alert */}
+        {error && (
+          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2.5 text-xs text-red-700">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {/* Tab 1: Login */}
+        {activeTab === 'login' && (
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {isFil ? 'Email Address' : 'Email Address'}
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="halimbawa: maria@gmail.com"
+                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {isFil ? 'Password' : 'Password'}
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                <input
+                  type="password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 active:scale-98 text-white font-bold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
+            >
+              {loading ? (isFil ? 'Sumusuri...' : 'Logging in...') : (isFil ? 'Pumasok sa Portal' : 'Sign In to Portal')}
+            </button>
+
+            <div className="text-center pt-2">
+              <span className="text-xs text-slate-500">
+                {isFil ? 'Wala pang account? ' : "Don't have an account? "}
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveTab('register')}
+                className="text-xs font-bold text-emerald-800 hover:underline"
+              >
+                {isFil ? 'Magrehistro rito' : 'Register here'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Tab 2: Register as Resident */}
+        {activeTab === 'register' && (
+          <form onSubmit={handleRegister} className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {isFil ? 'Buong Pangalan (Full Name)' : 'Full Legal Name'}
+              </label>
+              <div className="relative">
+                <UserIcon className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                <input
+                  type="text"
+                  required
+                  value={regFullName}
+                  onChange={(e) => setRegFullName(e.target.value)}
+                  placeholder="hal. Demo Staff"
+                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Email
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                  <input
+                    type="email"
+                    required
+                    value={regEmail}
+                    onChange={(e) => setRegEmail(e.target.value)}
+                    placeholder="ikaw@email.com"
+                    className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {isFil ? 'Numero ng Telepono' : 'Mobile Number'}
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                  <input
+                    type="tel"
+                    required
+                    value={regContact}
+                    onChange={(e) => setRegContact(e.target.value)}
+                    placeholder="0917XXXXXXX"
+                    className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {isFil ? 'Purok (Barangay Kaong)' : 'Purok in Kaong'}
+                </label>
+                <div className="relative">
+                  <MapPin className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                  <select
+                    value={regPurok}
+                    onChange={(e) => setRegPurok(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
+                  >
+                    <option value="Purok 1">Purok 1 (Ilaya)</option>
+                    <option value="Purok 2">Purok 2 (Sentro)</option>
+                    <option value="Purok 3">Purok 3 (Ibaba)</option>
+                    <option value="Purok 4">Purok 4</option>
+                    <option value="Purok 5">Purok 5</option>
+                    <option value="Purok 6">Purok 6</option>
+                    <option value="Purok 7">Purok 7</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {isFil ? 'Katayuang Sibil' : 'Civil Status'}
+                </label>
+                <select
+                  value={regCivilStatus}
+                  onChange={(e) => setRegCivilStatus(e.target.value)}
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
+                >
+                  <option value="Single">{isFil ? 'Walang Asawa (Single)' : 'Single'}</option>
+                  <option value="Married">{isFil ? 'May Asawa (Married)' : 'Married'}</option>
+                  <option value="Widowed">{isFil ? 'Biyudo / Biyuda' : 'Widowed'}</option>
+                  <option value="Separated">{isFil ? 'Hiwalay' : 'Separated'}</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={regPassword}
+                  onChange={(e) => setRegPassword(e.target.value)}
+                  placeholder="Minimum 6 characters"
+                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Data Privacy Act Notice */}
+            <p className="text-[11px] text-slate-500 bg-emerald-50/70 border border-emerald-100 p-2.5 rounded-lg leading-relaxed">
+              <Shield className="w-3.5 h-3.5 text-emerald-700 inline mr-1" />
+              {isFil 
+                ? 'Ang iyong impormasyon ay protektado alinsunod sa Data Privacy Act of 2012 (RA 10173). Para lamang ito sa lehitimong transaksyon sa barangay.'
+                : 'Protected under the Data Privacy Act of 2012 (RA 10173). Information is exclusively used for authorized barangay transactions.'}
+            </p>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 active:scale-98 text-white font-bold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
+            >
+              {loading ? (isFil ? 'Inirerehistro...' : 'Registering...') : (isFil ? 'Kumpletuhin ang Pagpaparehistro' : 'Complete Registration')}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};
