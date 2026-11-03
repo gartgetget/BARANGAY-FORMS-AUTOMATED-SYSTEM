@@ -113,10 +113,10 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
           <div className="min-w-0">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-800 text-amber-300 text-xs font-bold mb-3">
               <MonitorPlay className="w-4 h-4" />
-              <span>{isFil ? 'Panel ng Punong Barangay (Admin)' : 'Admin Request Management'}</span>
+              <span>{isFil ? 'Pamamahala ng Kahilingan' : 'Request Management'}</span>
             </div>
             <h2 className="text-xl sm:text-3xl font-bold tracking-tight">
-              {isFil ? 'Pamamahala at Pagmonitor ng mga Kahilingan ng Dokumento' : 'Handle & Monitor All Document Requests'}
+              {isFil ? 'Pamamahala at Pagmonitor ng mga Kahilingan ng Dokumento' : 'Manage & Monitor All Document Requests'}
             </h2>
             <p className="text-sm text-emerald-200 mt-2 max-w-2xl leading-relaxed">
               {isFil

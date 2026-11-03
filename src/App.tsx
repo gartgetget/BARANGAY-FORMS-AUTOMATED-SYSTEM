@@ -50,7 +50,7 @@ export default function App() {
       ]);
       setUser(userData);
       setDocuments(docsData);
-      if (userData?.role === 'admin') {
+      if (userData && userData.role !== 'resident') {
         setActiveSection('admin-requests');
       }
     } catch (err) {
@@ -73,7 +73,7 @@ export default function App() {
 
   const handleAuthSuccess = (authenticatedUser: User) => {
     setUser(authenticatedUser);
-    setActiveSection(authenticatedUser.role === 'admin' ? 'admin-requests' : 'documents');
+    setActiveSection(authenticatedUser.role === 'resident' ? 'documents' : 'admin-requests');
     showToast(
       isFil
         ? `Maligayang pagdating, ${authenticatedUser.full_name}!`
@@ -131,7 +131,14 @@ export default function App() {
         onOpenMyRequests={() => setMyRequestsModalOpen(true)}
         onLogout={handleLogout}
         activeSection={activeSection}
-        onNavigate={(sec) => setActiveSection(sec as any)}
+        onNavigate={(sec) => {
+          setActiveSection(sec as typeof activeSection);
+          if (sec === 'documents') {
+            window.requestAnimationFrame(() => {
+              document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+          }
+        }}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
@@ -237,7 +244,7 @@ export default function App() {
 
         {/* SECTION 1: DOCUMENTS CATALOG */}
         {activeSection === 'documents' && (
-          <section id="catalog" className="space-y-6">
+          <section id="catalog" className="scroll-mt-40 space-y-6">
             {/* Catalog Control Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -333,8 +340,8 @@ export default function App() {
           <AgileArchitectureView language={language} />
         )}
 
-        {/* SECTION 4: ADMIN REQUEST MANAGEMENT (Admin only) */}
-        {activeSection === 'admin-requests' && user?.role === 'admin' && (
+        {/* SECTION 4: STAFF/ADMIN REQUEST MANAGEMENT */}
+        {activeSection === 'admin-requests' && user && user.role !== 'resident' && (
           <AdminRequestsView language={language} />
         )}
       </main>

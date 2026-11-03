@@ -34,6 +34,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const isFil = language === 'fil';
   const isAdmin = user?.role === 'admin';
+  const canManageRequests = user?.role === 'staff';
 
   // Admins get no nav bar items — the app opens the Requests page directly on login
   const subnavItems: Array<SubNavItem | null> = isAdmin
@@ -45,13 +46,21 @@ export const Header: React.FC<HeaderProps> = ({
           onClick: () => onNavigate('documents'),
           active: activeSection === 'documents',
         },
-        user && onOpenMyRequests
+        user?.role === 'resident' && onOpenMyRequests
           ? {
               id: 'requests',
               label: isFil ? 'Kahilingan' : 'Requests',
               onClick: onOpenMyRequests,
               active: true,
               accent: true,
+            }
+          : null,
+        canManageRequests
+          ? {
+              id: 'admin-requests',
+              label: isFil ? 'Pamamahala' : 'Manage',
+              onClick: () => onNavigate('admin-requests'),
+              active: activeSection === 'admin-requests',
             }
           : null,
         {
@@ -131,14 +140,16 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Zone 2: Navigation Links (desktop) */}
         {!isAdmin && (
-          <nav className="hidden xl:flex items-center gap-4 2xl:gap-6 text-[13px] font-medium">
+          <nav className={`hidden xl:flex items-center ${canManageRequests ? 'gap-3 2xl:gap-4' : 'gap-4 2xl:gap-6'} text-[13px] font-medium`}>
             <button
           onClick={() => (isAdmin ? undefined : onNavigate('documents'))}
               className={`transition-colors whitespace-nowrap hover:text-amber-300 ${
                 activeSection === 'documents' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
               }`}
             >
-              {isFil ? 'Mga Dokumento at Kahingian' : 'Documents & Requirements'}
+              {canManageRequests
+                ? (isFil ? 'Mga Dokumento' : 'Documents')
+                : (isFil ? 'Mga Dokumento at Kahingian' : 'Documents & Requirements')}
             </button>
             <button
               onClick={() => onNavigate('fairness')}
@@ -146,7 +157,9 @@ export const Header: React.FC<HeaderProps> = ({
                 activeSection === 'fairness' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
               }`}
             >
-              {isFil ? 'Patakaran sa Pagproseso' : 'Processing Policy & Hours'}
+              {canManageRequests
+                ? (isFil ? 'Iskedyul' : 'Schedule')
+                : (isFil ? 'Patakaran sa Pagproseso' : 'Processing Policy & Hours')}
             </button>
             <button
               onClick={() => onNavigate('architecture')}
@@ -154,8 +167,20 @@ export const Header: React.FC<HeaderProps> = ({
                 activeSection === 'architecture' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
               }`}
             >
-              {isFil ? 'Arkitektura at Agile (Siklo 1)' : 'Agile & TAM Architecture'}
+              {canManageRequests
+                ? (isFil ? 'Arkitektura' : 'Architecture')
+                : (isFil ? 'Arkitektura at Agile (Siklo 1)' : 'Agile & TAM Architecture')}
             </button>
+            {canManageRequests && (
+              <button
+                onClick={() => onNavigate('admin-requests')}
+                className={`transition-colors whitespace-nowrap hover:text-amber-300 ${
+                  activeSection === 'admin-requests' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
+                }`}
+              >
+                {isFil ? 'Pamamahala' : 'Manage'}
+              </button>
+            )}
           </nav>
         )}
 
@@ -214,12 +239,12 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Mobile / Tablet Subnav Strip */}
       {visibleSubnavItems.length > 0 && (
-        <div className="xl:hidden flex items-stretch bg-emerald-950/95 border-t border-emerald-800 text-[11px] sm:text-xs py-1.5 px-2">
+        <nav className={`xl:hidden ${canManageRequests ? 'grid grid-cols-2 sm:grid-cols-4' : 'flex'} items-stretch bg-emerald-950/95 border-t border-emerald-800 text-[11px] sm:text-xs py-1.5 px-2`}>
           {visibleSubnavItems.map((item) => (
             <button
               key={item.id}
               onClick={item.onClick}
-              className={`flex-1 min-w-0 px-1.5 py-1 rounded truncate ${
+              className={`${canManageRequests ? 'min-w-0 px-2 py-2 text-center' : 'flex-1 min-w-0 px-1.5 py-1 truncate'} rounded ${
                 item.accent
                   ? 'text-amber-300 font-semibold bg-emerald-900/60'
                   : item.active
@@ -230,7 +255,7 @@ export const Header: React.FC<HeaderProps> = ({
               {item.label}
             </button>
           ))}
-        </div>
+        </nav>
       )}
     </header>
   );
