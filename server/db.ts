@@ -92,9 +92,8 @@ export function toAppList<T extends Record<string, any>>(docs: T[]): Array<Omit<
 const COLLECTION_KEYS = Object.keys(COLLECTIONS) as Array<keyof typeof COLLECTIONS>;
 
 /**
- * Seeds the same initial data as the former SQLite seed script
- * (demo users with bcrypt-hashed passwords, 4 documents, 11 requirements).
- * Any non-empty database is left untouched.
+ * Initializes missing catalog data. Demo accounts are only created when seed
+ * passwords are explicitly configured; existing records are left untouched.
  */
 async function seedIfEmpty(db: Db): Promise<void> {
   const counters = db.collection(COLLECTIONS.counters) as Collection<{ _id: string; seq: number }>;
@@ -112,74 +111,86 @@ async function seedIfEmpty(db: Db): Promise<void> {
 
   const usersColl = collOf(db, COLLECTIONS.users);
   const userCount = await usersColl.countDocuments();
-  if (userCount > 0) return;
-
   const seedPasswords = {
     resident: process.env.SEED_RESIDENT_PASSWORD,
     staff: process.env.SEED_STAFF_PASSWORD,
     admin: process.env.SEED_ADMIN_PASSWORD,
   };
-  if (!seedPasswords.resident || !seedPasswords.staff || !seedPasswords.admin) {
-    throw new Error('Set all SEED_*_PASSWORD values in .env before initializing demo accounts.');
-  }
-
-  const residentHash = await bcrypt.hash(seedPasswords.resident, 10);
-  const staffHash = await bcrypt.hash(seedPasswords.staff, 10);
-  const adminHash = await bcrypt.hash(seedPasswords.admin, 10);
   const now = new Date();
 
-  await counters.updateOne(
-    { _id: COLLECTIONS.users },
-    { $set: { seq: 3 } },
-    { upsert: true }
-  );
+  const configuredSeedPasswords = Object.values(seedPasswords).filter(Boolean).length;
+  if (userCount === 0 && configuredSeedPasswords > 0) {
+    if (configuredSeedPasswords !== 3) {
+      throw new Error('Set all SEED_*_PASSWORD values or leave all of them empty.');
+    }
 
-  await usersColl.insertMany([
-    {
-      _id: 1, email: 'resident@example.invalid', password_hash: residentHash, full_name: 'Demo Resident',
-      role: 'resident', contact_number: '', address_purok: 'Demo address',
-      birthdate: '2000-01-01', civil_status: 'Not provided', is_verified: 1, created_at: now,
-    },
-    {
-      _id: 2, email: 'staff@example.invalid', password_hash: staffHash, full_name: 'Demo Staff',
-      role: 'staff', contact_number: '', address_purok: 'Demo address',
-      birthdate: '2000-01-01', civil_status: 'Not provided', is_verified: 1, created_at: now,
-    },
-    {
-      _id: 3, email: 'admin@example.invalid', password_hash: adminHash, full_name: 'Demo Admin',
-      role: 'admin', contact_number: '', address_purok: 'Demo address',
-      birthdate: '2000-01-01', civil_status: 'Not provided', is_verified: 1, created_at: now,
-    },
-  ]);
+    const { resident, staff, admin } = seedPasswords;
+    if (!resident || !staff || !admin) {
+      throw new Error('Set all SEED_*_PASSWORD values or leave all of them empty.');
+    }
 
-  await counters.updateOne(
-    { _id: COLLECTIONS.documents },
-    { $set: { seq: 4 } },
-    { upsert: true }
-  );
+    const residentHash = await bcrypt.hash(resident, 10);
+    const staffHash = await bcrypt.hash(staff, 10);
+    const adminHash = await bcrypt.hash(admin, 10);
 
-  await collOf(db, COLLECTIONS.documents).insertMany([
-    {
-      _id: 1, code: 'clearance', name: 'Barangay Clearance', tagalog_name: 'Katibayan ng Barangay',
-      description: 'Official document certifying good standing and moral integrity in the community. Commonly required for job applications, postal ID, business permits, and bank transactions.',
-      processing_fee: 50.0, processing_days: 1, is_active: 1, icon_name: 'FileBadge', created_at: now, updated_at: now,
-    },
-    {
-      _id: 2, code: 'brgy_id', name: 'Barangay ID Card', tagalog_name: 'Kard ng Pagkakakilanlan sa Barangay',
-      description: 'Official laminated community photo identification card verifying permanent residency in Barangay Kaong, Silang, Cavite.',
-      processing_fee: 80.0, processing_days: 2, is_active: 1, icon_name: 'CreditCard', created_at: now, updated_at: now,
-    },
-    {
-      _id: 3, code: 'indigency', name: 'Certificate of Indigency', tagalog_name: 'Sertipiko ng Kawalan ng Sapat na Kita',
-      description: 'Free certificate issued to low-income residents and families seeking financial, educational, medical, or legal assistance from DSWD, hospitals, or PAO.',
-      processing_fee: 0.0, processing_days: 1, is_active: 1, icon_name: 'HeartHandshake', created_at: now, updated_at: now,
-    },
-    {
-      _id: 4, code: 'cedula', name: 'Cedula (Community Tax Certificate)', tagalog_name: 'Sertipiko ng Buwis sa Pamayanan',
-      description: 'Official tax certificate issued to individuals upon payment of community tax, essential for notarization, employment, and government filings.',
-      processing_fee: 65.0, processing_days: 1, is_active: 1, icon_name: 'Receipt', created_at: now, updated_at: now,
-    },
-  ]);
+    await counters.updateOne(
+      { _id: COLLECTIONS.users },
+      { $max: { seq: 3 } },
+      { upsert: true }
+    );
+
+    await usersColl.insertMany([
+      {
+        _id: 1, email: 'resident@example.invalid', password_hash: residentHash, full_name: 'Demo Resident',
+        role: 'resident', contact_number: '', address_purok: 'Demo address',
+        birthdate: '2000-01-01', civil_status: 'Not provided', is_verified: 1, created_at: now,
+      },
+      {
+        _id: 2, email: 'staff@example.invalid', password_hash: staffHash, full_name: 'Demo Staff',
+        role: 'staff', contact_number: '', address_purok: 'Demo address',
+        birthdate: '2000-01-01', civil_status: 'Not provided', is_verified: 1, created_at: now,
+      },
+      {
+        _id: 3, email: 'admin@example.invalid', password_hash: adminHash, full_name: 'Demo Admin',
+        role: 'admin', contact_number: '', address_purok: 'Demo address',
+        birthdate: '2000-01-01', civil_status: 'Not provided', is_verified: 1, created_at: now,
+      },
+    ]);
+  }
+
+  const documentsColl = collOf(db, COLLECTIONS.documents);
+  const documentCount = await documentsColl.countDocuments();
+  const seedDefaultCatalog = documentCount === 0;
+  if (seedDefaultCatalog) {
+    await counters.updateOne(
+      { _id: COLLECTIONS.documents },
+      { $max: { seq: 4 } },
+      { upsert: true }
+    );
+
+    await documentsColl.insertMany([
+      {
+        _id: 1, code: 'clearance', name: 'Barangay Clearance', tagalog_name: 'Katibayan ng Barangay',
+        description: 'Official document certifying good standing and moral integrity in the community. Commonly required for job applications, postal ID, business permits, and bank transactions.',
+        processing_fee: 50.0, processing_days: 1, is_active: 1, icon_name: 'FileBadge', created_at: now, updated_at: now,
+      },
+      {
+        _id: 2, code: 'brgy_id', name: 'Barangay ID Card', tagalog_name: 'Kard ng Pagkakakilanlan sa Barangay',
+        description: 'Official laminated community photo identification card verifying permanent residency in Barangay Kaong, Silang, Cavite.',
+        processing_fee: 80.0, processing_days: 2, is_active: 1, icon_name: 'CreditCard', created_at: now, updated_at: now,
+      },
+      {
+        _id: 3, code: 'indigency', name: 'Certificate of Indigency', tagalog_name: 'Sertipiko ng Kawalan ng Sapat na Kita',
+        description: 'Free certificate issued to low-income residents and families seeking financial, educational, medical, or legal assistance from DSWD, hospitals, or PAO.',
+        processing_fee: 0.0, processing_days: 1, is_active: 1, icon_name: 'HeartHandshake', created_at: now, updated_at: now,
+      },
+      {
+        _id: 4, code: 'cedula', name: 'Cedula (Community Tax Certificate)', tagalog_name: 'Sertipiko ng Buwis sa Pamayanan',
+        description: 'Official tax certificate issued to individuals upon payment of community tax, essential for notarization, employment, and government filings.',
+        processing_fee: 65.0, processing_days: 1, is_active: 1, icon_name: 'Receipt', created_at: now, updated_at: now,
+      },
+    ]);
+  }
 
   const requirements: Array<{ document_id: number; title: string; tagalog_title: string; description: string; is_mandatory: number }> = [
     // 1. Barangay Clearance
@@ -199,15 +210,18 @@ async function seedIfEmpty(db: Db): Promise<void> {
     { document_id: 4, title: 'Proof of Income / ITR / Payslip (for employed)', tagalog_title: 'Katibayan ng Kita o Payslip (kung nagtatrabaho)', description: 'Needed to compute the proportional community tax due for the year.', is_mandatory: 0 },
   ];
 
-  const seededRequirements = requirements.map((req, idx) => ({ _id: idx + 1, ...req, created_at: now }));
-  await counters.updateOne(
-    { _id: COLLECTIONS.requirements },
-    { $set: { seq: seededRequirements.length } },
-    { upsert: true }
-  );
-  await collOf(db, COLLECTIONS.requirements).insertMany(seededRequirements);
+  const requirementsColl = collOf(db, COLLECTIONS.requirements);
+  if (seedDefaultCatalog && (await requirementsColl.countDocuments()) === 0) {
+    const seededRequirements = requirements.map((req, idx) => ({ _id: idx + 1, ...req, created_at: now }));
+    await counters.updateOne(
+      { _id: COLLECTIONS.requirements },
+      { $max: { seq: seededRequirements.length } },
+      { upsert: true }
+    );
+    await requirementsColl.insertMany(seededRequirements);
+  }
 
-  console.log('[Barangay Kaong System] MongoDB seeded: 3 users, 4 documents, 11 requirements.');
+  console.log('[Barangay Kaong System] MongoDB catalog initialization complete.');
 }
 
 /**

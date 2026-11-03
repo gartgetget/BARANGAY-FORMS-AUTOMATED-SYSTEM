@@ -49,7 +49,7 @@ const toObjectIdValue = (value: string | number): number => {
   return n;
 };
 
-async function startServer() {
+async function createApp() {
   // Ensure MongoDB is connected and seeded
   await connectDb();
 
@@ -710,21 +710,29 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     // Production static serving
-    app.use(express.static(path.resolve(__dirname, 'dist')));
+    app.use('/api', (_req: Request, res: Response) => {
+      return res.status(404).json({ error: 'API endpoint not found.' });
+    });
+    app.use(express.static(path.resolve(__dirname, 'public')));
     app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
+      res.sendFile(path.resolve(__dirname, 'public', 'index.html'));
     });
   }
 
+  return app;
+}
+
+const app = await createApp().catch(err => {
+  console.error('[Barangay Kaong System] Failed to start server:', err);
+  throw err;
+});
+export default app;
+
+if (process.env.VERCEL !== '1') {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`[Barangay Kaong System] Server running on http://0.0.0.0:${PORT}`);
   });
 }
-
-startServer().catch(err => {
-  console.error('[Barangay Kaong System] Failed to start server:', err);
-  process.exit(1);
-});
 
 process.on('SIGINT', async () => {
   await closeDb();

@@ -30,13 +30,31 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers,
   });
 
-  const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.error || 'Server error occurred. Please try again.');
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error(
+        `The API returned a web page instead of JSON (HTTP ${response.status}). Deploy the app with its Node/Express server so /api routes are available.`
+      );
+    }
+    throw new Error(`The API returned invalid JSON (HTTP ${response.status}).`);
   }
 
-  return data;
+  if (!response.ok) {
+    const message =
+      typeof data === 'object' &&
+      data !== null &&
+      'error' in data &&
+      typeof data.error === 'string'
+        ? data.error
+        : 'Server error occurred. Please try again.';
+    throw new Error(message);
+  }
+
+  return data as T;
 }
 
 export async function login(email: string, password: string): Promise<{ user: User; token: string }> {
@@ -158,4 +176,3 @@ export async function updateRequestStatus(requestId: number, status: string, rem
   });
   return data.request;
 }
-

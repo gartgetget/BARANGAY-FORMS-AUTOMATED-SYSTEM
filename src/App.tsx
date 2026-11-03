@@ -31,6 +31,7 @@ export default function App() {
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [language, setLanguage] = useState<Language>('fil');
   const [loading, setLoading] = useState(true);
+  const [documentsError, setDocumentsError] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<'documents' | 'fairness' | 'architecture' | 'admin-requests'>('documents');
   const [searchQuery, setSearchQuery] = useState('');
@@ -44,6 +45,7 @@ export default function App() {
   const loadData = async () => {
     try {
       setLoading(true);
+      setDocumentsError(null);
       const [userData, docsData] = await Promise.all([
         fetchCurrentUser(),
         fetchDocuments(),
@@ -55,6 +57,7 @@ export default function App() {
       }
     } catch (err) {
       console.error('Error loading initial data:', err);
+      setDocumentsError(err instanceof Error ? err.message : 'Failed to load documents.');
     } finally {
       setLoading(false);
     }
@@ -295,6 +298,21 @@ export default function App() {
               <div className="py-16 text-center text-sm text-slate-500">
                 <Clock className="w-6 h-6 mx-auto animate-spin text-emerald-700 mb-2" />
                 <span>{isFil ? 'Ikinakarga ang mga dokumento...' : 'Loading document catalog...'}</span>
+              </div>
+            ) : documentsError ? (
+              <div role="alert" className="py-8 text-center bg-amber-50 rounded-2xl border border-amber-200 p-6">
+                <Info className="w-6 h-6 mx-auto text-amber-700 mb-2" />
+                <p className="text-sm font-semibold text-amber-950">
+                  {isFil ? 'Hindi maikarga ang katalogo ng dokumento.' : 'The document catalog could not be loaded.'}
+                </p>
+                <p className="text-xs text-amber-900 mt-2">{documentsError}</p>
+                <button
+                  type="button"
+                  onClick={loadData}
+                  className="mt-4 px-4 py-2 rounded-lg bg-emerald-800 text-white text-xs font-semibold hover:bg-emerald-900"
+                >
+                  {isFil ? 'Subukang muli' : 'Try again'}
+                </button>
               </div>
             ) : filteredDocuments.length === 0 ? (
               <div className="py-12 text-center bg-white rounded-2xl border border-slate-200 p-8">
