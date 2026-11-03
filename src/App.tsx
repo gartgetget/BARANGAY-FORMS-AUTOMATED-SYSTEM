@@ -14,15 +14,17 @@ import { RequestInputModal } from './components/RequestInputModal.tsx';
 import { MyRequestsModal } from './components/MyRequestsModal.tsx';
 import { AgileArchitectureView } from './components/AgileArchitectureView.tsx';
 import { FairnessScheduleView } from './components/FairnessScheduleView.tsx';
-import { 
-  ShieldCheck, 
-  Search, 
-  FileText, 
-  CheckCircle2, 
-  Clock, 
+import { AdminRequestsView } from './components/AdminRequestsView.tsx';
+import {
+  ShieldCheck,
+  Search,
+  FileText,
+  CheckCircle2,
+  Clock,
   ArrowRight,
   Info
 } from 'lucide-react';
+import kaongImg from './assets/images/kaong.png';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -30,7 +32,7 @@ export default function App() {
   const [language, setLanguage] = useState<Language>('fil');
   const [loading, setLoading] = useState(true);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState<'documents' | 'fairness' | 'architecture'>('documents');
+  const [activeSection, setActiveSection] = useState<'documents' | 'fairness' | 'architecture' | 'admin-requests'>('documents');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDocForReqEdit, setSelectedDocForReqEdit] = useState<DocumentItem | null>(null);
   const [requestingDoc, setRequestingDoc] = useState<DocumentItem | null>(null);
@@ -48,6 +50,9 @@ export default function App() {
       ]);
       setUser(userData);
       setDocuments(docsData);
+      if (userData?.role === 'admin') {
+        setActiveSection('admin-requests');
+      }
     } catch (err) {
       console.error('Error loading initial data:', err);
     } finally {
@@ -62,14 +67,16 @@ export default function App() {
   const handleLogout = () => {
     removeStoredToken();
     setUser(null);
+    setActiveSection('documents');
     showToast(isFil ? 'Matagumpay na naka-logout.' : 'Successfully logged out.');
   };
 
   const handleAuthSuccess = (authenticatedUser: User) => {
     setUser(authenticatedUser);
+    setActiveSection(authenticatedUser.role === 'admin' ? 'admin-requests' : 'documents');
     showToast(
-      isFil 
-        ? `Maligayang pagdating, ${authenticatedUser.full_name}!` 
+      isFil
+        ? `Maligayang pagdating, ${authenticatedUser.full_name}!`
         : `Welcome back, ${authenticatedUser.full_name}!`
     );
   };
@@ -109,8 +116,8 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased selection:bg-emerald-100 selection:text-emerald-900">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-emerald-950 text-white px-5 py-3 rounded-2xl shadow-xl border border-emerald-700 text-xs sm:text-sm font-semibold flex items-center gap-2.5 animate-bounce">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-emerald-950 text-white px-5 py-3 rounded-2xl shadow-xl border border-emerald-700 text-xs sm:text-sm font-semibold flex items-center gap-2.5">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
@@ -214,16 +221,15 @@ export default function App() {
             </div>
 
             {/* Right Photo */}
-            <div className="lg:col-span-5 relative min-h-[260px] lg:min-h-full">
+            <div className="lg:col-span-5 relative min-h-[260px] lg:min-h-full bg-emerald-950">
               <img
-                src="/src/assets/images/barangay_kaong_hall_1792468536306.jpg"
-                alt="Barangay Kaong Hall Community Center in Silang Cavite"
-                referrerPolicy="no-referrer"
+                src={kaongImg}
+                alt="Barangay Kaong, Silang Cavite"
                 className="w-full h-full object-cover"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent lg:hidden"></div>
               <div className="absolute bottom-4 left-4 right-4 text-white text-xs lg:hidden">
-                <span className="font-bold">Barangay Kaong Hall · Silang, Cavite</span>
+                <span className="font-bold">Barangay Kaong · Silang, Cavite</span>
               </div>
             </div>
           </div>
@@ -325,6 +331,11 @@ export default function App() {
         {/* SECTION 3: AGILE & TAM ARCHITECTURE */}
         {activeSection === 'architecture' && (
           <AgileArchitectureView language={language} />
+        )}
+
+        {/* SECTION 4: ADMIN REQUEST MANAGEMENT (Admin only) */}
+        {activeSection === 'admin-requests' && user?.role === 'admin' && (
+          <AdminRequestsView language={language} />
         )}
       </main>
 

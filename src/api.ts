@@ -1,4 +1,4 @@
-import { User, DocumentItem, Requirement, SystemOverview } from './types.ts';
+import { User, DocumentItem, Requirement, AdminRequestItem, SystemOverview } from './types.ts';
 
 const TOKEN_KEY = 'kaong_auth_token';
 
@@ -138,6 +138,24 @@ export async function fetchMyRequests(): Promise<any[]> {
 
 export async function trackRequest(trackingNumber: string): Promise<any> {
   const data = await request<{ request: any }>(`/api/requests/track/${encodeURIComponent(trackingNumber)}`);
+  return data.request;
+}
+
+export async function fetchAllRequests(): Promise<AdminRequestItem[]> {
+  const data = await request<{ requests: AdminRequestItem[] }>('/api/requests/all');
+  return data.requests;
+}
+
+export async function fetchRequestDetails(requestId: number): Promise<any> {
+  const data = await request<{ request: any }>(`/api/requests/${requestId}/details`);
+  return data.request;
+}
+
+export async function updateRequestStatus(requestId: number, status: string, remarks?: string): Promise<any> {
+  const data = await request<{ message: string; request: any }>(`/api/requests/${requestId}/status`, {
+    method: 'PUT',
+    body: JSON.stringify({ status, remarks }),
+  });
   return data.request;
 }
 

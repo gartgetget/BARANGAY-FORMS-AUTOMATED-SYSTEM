@@ -89,6 +89,19 @@ export interface RequestItem {
   history?: StatusHistoryItem[];
 }
 
+export interface AdminRequestItem extends RequestItem {
+  document_name?: string;
+  document_tagalog_name?: string;
+  purpose: string;
+  specific_details?: string;
+  resident_name?: string;
+  resident_email?: string;
+  resident_contact?: string;
+  resident_purok?: string;
+  upload_count?: number;
+  has_pickup?: number;
+}
+
 export interface SystemOverview {
   project: {
     title: string;

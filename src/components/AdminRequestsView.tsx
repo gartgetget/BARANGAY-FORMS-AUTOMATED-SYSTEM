@@ -1,0 +1,629 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { AdminRequestItem, Language } from '../types.ts';
+import { fetchAllRequests, fetchRequestDetails, updateRequestStatus } from '../api.ts';
+import {
+  MonitorPlay,
+  Search,
+  RefreshCw,
+  FileText,
+  UserCheck,
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Inbox,
+  X,
+  Printer,
+  Loader2,
+  ClipboardList
+} from 'lucide-react';
+
+interface AdminRequestsViewProps {
+  language: Language;
+}
+
+const ALL_STATUSES = ['Submitted', 'Under Review', 'Needs Correction', 'Approved', 'Ready for Pickup', 'Released', 'Rejected'] as const;
+
+const statusLabel = (status: string, lang: Language): string => {
+  const isFil = lang === 'fil';
+  switch (status) {
+    case 'Submitted': return isFil ? 'Naisumite na' : 'Submitted';
+    case 'Under Review': return isFil ? 'Susuri ng Kawani' : 'Under Review';
+    case 'Needs Correction': return isFil ? 'May Kulang / Iwasto' : 'Needs Correction';
+    case 'Approved': return isFil ? 'Aprubado' : 'Approved';
+    case 'Ready for Pickup': return isFil ? 'Handa nang I-claim' : 'Ready for Pickup';
+    case 'Released': return isFil ? 'Nabigay na' : 'Released';
+    case 'Rejected': return isFil ? 'Tinanggihan' : 'Rejected';
+    default: return status;
+  }
+};
+
+const statusBadgeClass = (status: string): string => {
+  switch (status) {
+    case 'Submitted': return 'text-amber-800 bg-amber-100 border-amber-200';
+    case 'Under Review': return 'text-blue-800 bg-blue-100 border-blue-200';
+    case 'Needs Correction': return 'text-orange-800 bg-orange-100 border-orange-200';
+    case 'Approved': return 'text-emerald-800 bg-emerald-100 border-emerald-200';
+    case 'Ready for Pickup': return 'text-purple-800 bg-purple-100 border-purple-200';
+    case 'Released': return 'text-slate-700 bg-slate-200 border-slate-300';
+    case 'Rejected': return 'text-red-800 bg-red-100 border-red-200';
+    default: return 'text-slate-600 bg-slate-100 border-slate-200';
+  }
+};
+
+export const StatusBadge: React.FC<{ status: string; language: Language }> = ({ status, language }) => (
+  <span className={`text-[11px] font-bold px-2 py-0.5 rounded border whitespace-nowrap ${statusBadgeClass(status)}`}>
+    {statusLabel(status, language)}
+  </span>
+);
+
+export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }) => {
+  const isFil = language === 'fil';
+  const [requests, setRequests] = useState<AdminRequestItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [handlingRequest, setHandlingRequest] = useState<AdminRequestItem | null>(null);
+
+  const loadRequests = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchAllRequests();
+      setRequests(data);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load requests.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadRequests();
+  }, []);
+
+  const counts = useMemo(() => {
+    const byStatus: Record<string, number> = {};
+    for (const r of requests) {
+      byStatus[r.status] = (byStatus[r.status] || 0) + 1;
+    }
+    return byStatus;
+  }, [requests]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    return requests.filter(r => {
+      const matchesStatus = statusFilter === 'All' || r.status === statusFilter;
+      if (!matchesStatus) return false;
+      if (!q) return true;
+      return (
+        r.tracking_number.toLowerCase().includes(q) ||
+        (r.resident_name || '').toLowerCase().includes(q) ||
+        (r.document_name || '').toLowerCase().includes(q) ||
+        r.purpose.toLowerCase().includes(q)
+      );
+    });
+  }, [requests, searchQuery, statusFilter]);
+
+  return (
+    <div className="space-y-6">
+      {/* Admin Banner */}
+      <div className="bg-emerald-950 text-white rounded-3xl p-6 sm:p-8">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-800 text-amber-300 text-xs font-bold mb-3">
+              <MonitorPlay className="w-4 h-4" />
+              <span>{isFil ? 'Panel ng Punong Barangay (Admin)' : 'Admin Request Management'}</span>
+            </div>
+            <h2 className="text-xl sm:text-3xl font-bold tracking-tight">
+              {isFil ? 'Pamamahala at Pagmonitor ng mga Kahilingan ng Dokumento' : 'Handle & Monitor All Document Requests'}
+            </h2>
+            <p className="text-sm text-emerald-200 mt-2 max-w-2xl leading-relaxed">
+              {isFil
+                ? 'Ipinapakita rito ang lahat ng kahilingan mula sa mga residente ayon sa FIFO na pila. Buksan ang bawat kahilingan upang suriin ang na-upload na mga ID at dokumento, at i-update ang status kasama ang inyong puna.'
+                : 'All resident document requests are queued first-come, first-served. Open a request to inspect uploaded IDs and requirements, then update its status with official remarks.'}
+            </p>
+          </div>
+          <button
+            onClick={loadRequests}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-emerald-100 text-xs font-bold border border-emerald-700/60 transition-colors shrink-0 self-start"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <span>{isFil ? 'I-refresh' : 'Refresh'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Stats Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <Inbox className="w-3.5 h-3.5 text-emerald-700" />
+            {isFil ? 'Lahat ng Kahilingan' : 'Total Requests'}
+          </div>
+          <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">{requests.length}</div>
+        </div>
+        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-amber-600" />
+            {isFil ? 'Naghihintay / Sinusuri' : 'Waiting / In Review'}
+          </div>
+          <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">
+            {(counts['Submitted'] || 0) + (counts['Under Review'] || 0)}
+          </div>
+        </div>
+        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 text-orange-600" />
+            {isFil ? 'May Sasaklain' : 'Needs Correction'}
+          </div>
+          <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">{counts['Needs Correction'] || 0}</div>
+        </div>
+        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+            {isFil ? 'Handa / Nabinigay' : 'Ready / Released'}
+          </div>
+          <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">
+            {(counts['Approved'] || 0) + (counts['Ready for Pickup'] || 0) + (counts['Released'] || 0)}
+          </div>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative w-full sm:max-w-sm">
+            <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={isFil ? 'Maghanap: tracking no., residente, dokumento...' : 'Search: tracking no., resident, document...'}
+              className="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm focus:border-emerald-600 focus:outline-none shadow-sm"
+            />
+          </div>
+          <span className="text-xs text-slate-500 shrink-0">
+            {filtered.length} / {requests.length} {isFil ? 'kakilingan ipinakita' : 'requests shown'}
+          </span>
+        </div>
+
+        {/* Status Filter Chips */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-none">
+          {['All', ...ALL_STATUSES].map((s) => (
+            <button
+              key={s}
+              onClick={() => setStatusFilter(s)}
+              className={`px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-bold shrink-0 border transition-colors ${
+                statusFilter === s
+                  ? 'bg-emerald-950 text-white border-emerald-950'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-400'
+              }`}
+            >
+              {s === 'All' ? (isFil ? 'Lahat' : 'All') : statusLabel(s, isFil ? 'fil' : 'en')}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Content */}
+      {error && (
+        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-2.5 text-xs text-red-700">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="py-16 text-center text-sm text-slate-500">
+          <Loader2 className="w-6 h-6 mx-auto animate-spin text-emerald-700 mb-2" />
+          <span>{isFil ? 'Ikinakarga ang mga kahilingan...' : 'Loading document requests...'}</span>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="py-12 text-center bg-white rounded-2xl border border-slate-200 p-8">
+          <ClipboardList className="w-8 h-8 mx-auto text-slate-300 mb-2" />
+          <p className="text-sm font-semibold text-slate-700">
+            {isFil ? 'Walang tugma na kahilingan sa kasalukuyang filter.' : 'No matching document requests found.'}
+          </p>
+          <p className="text-xs text-slate-400 mt-1">
+            {isFil ? 'Iwasto ang paghahanap o filter ng status.' : 'Adjust your search or status filter.'}
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Desktop: Table */}
+          <div className="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-left">
+                  <tr className="text-[11px] uppercase tracking-wider text-slate-500">
+                    <th className="px-4 py-3 font-bold"># / Queue</th>
+                    <th className="px-4 py-3 font-bold">{isFil ? 'Residente' : 'Resident'}</th>
+                    <th className="px-4 py-3 font-bold">{isFil ? 'Dokumento' : 'Document'}</th>
+                    <th className="px-4 py-3 font-bold">{isFil ? 'Layunin' : 'Purpose'}</th>
+                    <th className="px-4 py-3 font-bold">{isFil ? 'Papeles' : 'Uploads'}</th>
+                    <th className="px-4 py-3 font-bold">{isFil ? 'Petsa' : 'Filed On'}</th>
+                    <th className="px-4 py-3 font-bold">{isFil ? 'Status' : 'Status'}</th>
+                    <th className="px-4 py-3 font-bold text-right">{isFil ? 'Aksyon' : 'Action'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filtered.map(req => (
+                    <tr key={req.id} className="hover:bg-emerald-50/40 transition-colors">
+                      <td className="px-4 py-3">
+                        <div className="font-mono font-extrabold text-emerald-950 text-[11px]">{req.tracking_number}</div>
+                        <div className="text-[10px] text-slate-400">#{req.queue_number} {isFil ? 'sa pila' : 'in line'}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-slate-900 truncate max-w-[160px]">{req.resident_name}</div>
+                        <div className="text-[10px] text-slate-400 truncate max-w-[160px]">{req.resident_contact}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-slate-800 truncate max-w-[140px]">{req.document_name}</div>
+                        <div className="text-[10px] text-emerald-700 truncate max-w-[140px]">{req.document_tagalog_name}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="text-slate-700 truncate max-w-[180px]" title={req.purpose}>{req.purpose}</div>
+                        {req.specific_details && <div className="text-[10px] text-slate-400 truncate max-w-[180px]">{req.specific_details}</div>}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-1 text-slate-600 font-semibold tabular-nums">
+                          <FileText className="w-3.5 h-3.5 text-slate-400" />
+                          {req.upload_count ?? 0}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                        {new Date(req.created_at).toLocaleDateString()}
+                      </td>
+                      <td className="px-4 py-3"><StatusBadge status={req.status} language={language} /></td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          onClick={() => setHandlingRequest(req)}
+                          className="px-3 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap"
+                        >
+                          {isFil ? 'I-handle' : 'Handle'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Mobile: Cards */}
+          <div className="md:hidden space-y-3">
+            {filtered.map(req => (
+              <div key={req.id} className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono text-xs font-extrabold text-emerald-950">{req.tracking_number}</div>
+                    <div className="text-[10px] text-slate-400">#{req.queue_number} {isFil ? 'sa pila' : 'in line'} · {new Date(req.created_at).toLocaleDateString()}</div>
+                  </div>
+                  <StatusBadge status={req.status} language={language} />
+                </div>
+
+                <div className="bg-slate-50/80 rounded-xl p-3 text-xs space-y-1.5">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-400 shrink-0">{isFil ? 'Residente:' : 'Resident:'}</span>
+                    <span className="font-semibold text-slate-900 text-right truncate">{req.resident_name}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-400 shrink-0">{isFil ? 'Dokumento:' : 'Document:'}</span>
+                    <span className="font-semibold text-slate-800 text-right truncate">{req.document_name}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-400 shrink-0">{isFil ? 'Papeles:' : 'Uploads:'}</span>
+                    <span className="text-slate-700 tabular-nums">{req.upload_count ?? 0}</span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setHandlingRequest(req)}
+                  className="w-full py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>{isFil ? 'Buksan at I-handle' : 'Open & Handle'}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {/* Handle Request Modal */}
+      {handlingRequest && (
+        <AdminHandleModal
+          request={handlingRequest}
+          language={language}
+          onClose={() => setHandlingRequest(null)}
+          onUpdated={(updated) => {
+            setRequests(prev => prev.map(r => (r.id === updated.id ? { ...r, ...updated } : r)));
+            setHandlingRequest(null);
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+interface AdminHandleModalProps {
+  request: AdminRequestItem;
+  language: Language;
+  onClose: () => void;
+  onUpdated: (updatedRequest: AdminRequestItem) => void;
+}
+
+const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, onClose, onUpdated }) => {
+  const isFil = language === 'fil';
+  const [details, setDetails] = useState<any | null>(null);
+  const [loadingDetails, setLoadingDetails] = useState(true);
+  const [nextStatus, setNextStatus] = useState<string>(request.status);
+  const [remarks, setRemarks] = useState(request.staff_remarks || '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const isFinalized = request.status === 'Released' || request.status === 'Rejected';
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await fetchRequestDetails(request.id);
+        if (!cancelled) setDetails(data);
+      } catch (err: any) {
+        if (!cancelled) setError(err.message || 'Failed to load details.');
+      } finally {
+        if (!cancelled) setLoadingDetails(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [request.id]);
+
+  const handleSave = async () => {
+    setError(null);
+    if ((nextStatus === 'Needs Correction' || nextStatus === 'Rejected') && !remarks.trim()) {
+      setError(isFil ? 'Kailangan ng puna kapag "May Kulang" o "Tinanggihan".' : 'Remarks are required for Needs Correction or Rejected.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const updated = await updateRequestStatus(request.id, nextStatus, remarks.trim() || undefined);
+      onUpdated({ ...request, ...updated });
+    } catch (err: any) {
+      setError(err.message || 'Failed to update request.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-8 shadow-2xl border border-slate-200 relative my-6 sm:my-8 max-h-[93vh] sm:max-h-[92vh] overflow-y-auto flex flex-col justify-between">
+        <button
+          onClick={onClose}
+          className="absolute top-5 right-5 p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+          aria-label="Close"
+        >
+          <X className="w-5 h-5" />
+        </button>
+
+        {/* Header */}
+        <div className="border-b border-slate-100 pb-4 mb-5">
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded uppercase tracking-wider">
+              {isFil ? 'Kahilingan ng Residente' : 'Resident Request'}
+            </span>
+            <StatusBadge status={request.status} language={language} />
+          </div>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 font-mono">
+            {request.tracking_number}
+          </h2>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-1">
+            <span className="font-semibold text-emerald-800">{request.document_name}</span>
+            <span>·</span>
+            <span>#{request.queue_number} {isFil ? 'sa pila' : 'in line'}</span>
+            <span>·</span>
+            <span>{new Date(request.created_at).toLocaleString()}</span>
+          </div>
+        </div>
+
+        <div className="space-y-5 flex-1">
+          {error && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2.5 text-xs text-red-700">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Resident & Request Info */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
+              <div><span className="text-slate-400">{isFil ? 'Residente:' : 'Resident:'}</span> <strong className="text-slate-900">{request.resident_name}</strong></div>
+              <div><span className="text-slate-400">{isFil ? 'Email:' : 'Email:'}</span> <span className="text-slate-700">{request.resident_email}</span></div>
+              <div><span className="text-slate-400">{isFil ? 'Telepono:' : 'Contact:'}</span> <span className="text-slate-700">{request.resident_contact}</span></div>
+              <div><span className="text-slate-400">{isFil ? 'Purok:' : 'Purok:'}</span> <span className="text-slate-700">{request.resident_purok}</span></div>
+            </div>
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
+              <div>
+                <span className="text-slate-400 block">{isFil ? 'Layunin ng Dokumento:' : 'Purpose of Request:'}</span>
+                <span className="text-slate-900 font-semibold">{request.purpose}</span>
+              </div>
+              {request.specific_details && (
+                <div>
+                  <span className="text-slate-400 block">{isFil ? 'Partikular na Detalye:' : 'Specific Details:'}</span>
+                  <span className="text-slate-700">{request.specific_details}</span>
+                </div>
+              )}
+              <div>
+                <span className="text-slate-400 block">{isFil ? 'Bayad sa Pagproseso:' : 'Processing Fee:'}</span>
+                <span className="text-slate-700 font-semibold">
+                  {request.processing_fee === 0 ? (isFil ? 'LIBRE' : 'FREE') : `₱${request.processing_fee?.toFixed(2)}`}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">{isFil ? 'Aasahan na Araw:' : 'Expected Turnaround:'}</span>
+                <span className="text-slate-700">{request.processing_days} {isFil ? 'araw' : (request.processing_days === 1 ? 'day' : 'days')}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Authorized Pickup */}
+          {details?.authorized_pickup && (
+            <div className="text-xs text-emerald-900 bg-emerald-50/70 border border-emerald-100 p-3 rounded-xl flex items-start gap-2">
+              <UserCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold block">{isFil ? 'Itinalagang Kinatawan:' : 'Authorized Representative:'}</span>
+                <span>{details.authorized_pickup.authorized_name} ({details.authorized_pickup.relationship}) — {details.authorized_pickup.valid_id_type}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Uploaded Files */}
+          <div>
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2 flex items-center gap-2">
+              <FileText className="w-4 h-4 text-emerald-700" />
+              {isFil ? 'Na-upload na mga Papeles / ID' : 'Uploaded Requirements & IDs'}
+            </h4>
+            {loadingDetails ? (
+              <div className="text-xs text-slate-400 py-3">{isFil ? 'Ikinakarga...' : 'Loading...'}</div>
+            ) : !details?.uploads?.length ? (
+              <div className="text-xs text-slate-500 italic bg-slate-50 border border-slate-200 rounded-xl p-3">
+                {isFil ? 'Walang in-upload na file para sa kahilingang ito.' : 'No files uploaded for this request.'}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {details.uploads.map((u: any, idx: number) => (
+                  <div key={u.id || idx} className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
+                    {String(u.file_type || '').startsWith('image/') ? (
+                      <a href={u.file_url} target="_blank" rel="noreferrer">
+                        <img src={u.file_url} alt={u.file_name} className="w-full h-28 object-cover" />
+                      </a>
+                    ) : (
+                      <a
+                        href={u.file_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="h-28 flex flex-col items-center justify-center gap-1.5 text-slate-500 hover:text-emerald-700"
+                      >
+                        <FileText className="w-7 h-7" />
+                        <span className="text-[10px] font-bold">{isFil ? 'Tingnan ang PDF' : 'View PDF'}</span>
+                      </a>
+                    )}
+                    <div className="px-2 py-1.5 text-[10px] text-slate-600 bg-white border-t border-slate-100">
+                      <div className="font-bold truncate">{u.file_name}</div>
+                      <div className="text-slate-400">{((u.file_size || 0) / 1024).toFixed(0)} KB</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Status History */}
+          {details?.history?.length > 0 && (
+            <div>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
+                {isFil ? 'Kasaysayan ng Status (Audit Trail)' : 'Status History (Audit Trail)'}
+              </h4>
+              <div className="space-y-1.5">
+                {details.history.map((h: any) => (
+                  <div key={h.id} className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200/80 rounded-lg p-2 flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <span className="font-semibold text-slate-800">
+                        {h.previous_status ? `${statusLabel(h.previous_status, language)} → ${statusLabel(h.new_status, language)}` : statusLabel(h.new_status, language)}
+                      </span>
+                      {h.remarks && <span className="block text-slate-500 pl-3.5">“{h.remarks}”</span>}
+                      <span className="text-[10px] text-slate-400">
+                        {h.changed_by_name || 'System'} · {new Date(h.created_at).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Handle: Status Change */}
+          <div className={`rounded-2xl border p-4 space-y-3 ${isFinalized ? 'bg-slate-100 border-slate-200' : 'bg-emerald-50/70 border-emerald-200'}`}>
+            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <MonitorPlay className="w-4 h-4 text-emerald-700" />
+              {isFil ? 'I-handle ang Kahilingan' : 'Handle This Request'}
+            </h4>
+
+            {isFinalized ? (
+              <p className="text-xs text-slate-500 italic">
+                {isFil
+                  ? 'Pinal na ang kahilingang ito (Nabigay o Tinanggihan) at hindi na maibabago.'
+                  : 'This request is finalized (Released or Rejected) and can no longer be changed.'}
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      {isFil ? 'Bagong Status' : 'New Status'}
+                    </label>
+                    <select
+                      value={nextStatus}
+                      onChange={(e) => setNextStatus(e.target.value)}
+                      className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm focus:border-emerald-600 focus:outline-none"
+                    >
+                      {ALL_STATUSES.map(s => (
+                        <option key={s} value={s}>{statusLabel(s, language)}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      {isFil ? 'Puna ng Kawani / Punong Barangay' : 'Official Remarks'}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={remarks}
+                      onChange={(e) => setRemarks(e.target.value)}
+                      placeholder={
+                        isFil
+                          ? 'hal. Kumpleto ang mga papeles; maghihintay ng SMS para sa pickup.'
+                          : 'e.g. Complete requirements; wait for SMS pickup alert.'
+                      }
+                      className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm focus:border-emerald-600 focus:outline-none resize-none"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  onClick={handleSave}
+                  disabled={saving || nextStatus === request.status && !remarks.trim()}
+                  className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
+                >
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                  <span>{saving ? (isFil ? 'Inililigtas...' : 'Saving...') : (isFil ? 'I-save ang Katayuan' : 'Save Status Update')}</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="pt-4 border-t border-slate-100 flex justify-between items-center mt-5">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition-all flex items-center gap-1.5"
+          >
+            <Printer className="w-4 h-4" />
+            <span>{isFil ? 'I-print' : 'Print'}</span>
+          </button>
+          <button
+            onClick={onClose}
+            className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs sm:text-sm rounded-xl transition-colors"
+          >
+            {isFil ? 'Isara' : 'Close'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

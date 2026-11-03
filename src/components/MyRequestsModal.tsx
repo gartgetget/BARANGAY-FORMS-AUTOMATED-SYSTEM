@@ -54,30 +54,40 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
     r.purpose.toLowerCase().includes(filterQuery.toLowerCase())
   );
 
+  const STATUS_LABELS: Record<string, string> = {
+    'Submitted': isFil ? 'Naisumite na' : 'Submitted',
+    'Under Review': isFil ? 'Susuri ng Kawani' : 'Under Review',
+    'Needs Correction': isFil ? 'May Kulang / Kailangan Iwasto' : 'Needs Correction',
+    'Approved': isFil ? 'Aprubado' : 'Approved',
+    'Ready for Pickup': isFil ? 'Handa nang I-claim' : 'Ready for Pickup',
+    'Released': isFil ? 'Nabigay na' : 'Released',
+    'Rejected': isFil ? 'Tinanggihan' : 'Rejected',
+  };
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'Submitted':
-        return <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">Submitted</span>;
+        return <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
       case 'Under Review':
-        return <span className="text-[11px] font-bold text-blue-800 bg-blue-100 px-2 py-0.5 rounded">Under Review</span>;
+        return <span className="text-[11px] font-bold text-blue-800 bg-blue-100 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
       case 'Needs Correction':
-        return <span className="text-[11px] font-bold text-orange-800 bg-orange-100 px-2 py-0.5 rounded">Needs Correction</span>;
+        return <span className="text-[11px] font-bold text-orange-800 bg-orange-100 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
       case 'Approved':
-        return <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">Approved</span>;
+        return <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
       case 'Ready for Pickup':
-        return <span className="text-[11px] font-bold text-purple-800 bg-purple-100 px-2 py-0.5 rounded">Ready for Pickup</span>;
+        return <span className="text-[11px] font-bold text-purple-800 bg-purple-100 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
       case 'Released':
-        return <span className="text-[11px] font-bold text-slate-800 bg-slate-200 px-2 py-0.5 rounded">Released</span>;
+        return <span className="text-[11px] font-bold text-slate-800 bg-slate-200 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
       case 'Rejected':
-        return <span className="text-[11px] font-bold text-red-800 bg-red-100 px-2 py-0.5 rounded">Rejected</span>;
+        return <span className="text-[11px] font-bold text-red-800 bg-red-100 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
       default:
         return <span className="text-[11px] font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded">{status}</span>;
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-3xl w-full p-5 sm:p-8 shadow-2xl border border-slate-200 relative my-6 max-h-[90vh] overflow-y-auto flex flex-col justify-between">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-3xl w-full p-5 sm:p-8 shadow-2xl border border-slate-200 relative my-6 sm:my-8 max-h-[92vh] sm:max-h-[90vh] overflow-y-auto flex flex-col justify-between">
         <button
           onClick={onClose}
           className="absolute top-5 right-5 p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
@@ -147,7 +157,7 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
                         {req.tracking_number}
                       </span>
                       <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                        #{req.queue_number} sa pila
+                        #{req.queue_number} {isFil ? 'sa pila' : 'in line'}
                       </span>
                     </div>
                     <h3 className="text-sm sm:text-base font-bold text-slate-900 mt-1">

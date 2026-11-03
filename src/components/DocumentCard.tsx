@@ -83,7 +83,7 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
             <div className="text-xs text-slate-500 flex items-center justify-end gap-1 mt-0.5">
               <Clock className="w-3 h-3 text-slate-400" />
               <span>
-                {document.processing_days} {isFil ? (document.processing_days === 1 ? 'araw' : 'araw') : (document.processing_days === 1 ? 'day' : 'days')}
+                {document.processing_days} {isFil ? 'araw' : (document.processing_days === 1 ? 'day' : 'days')}
               </span>
             </div>
           </div>
@@ -161,7 +161,7 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
                   {isStaffOrAdmin && onDeleteRequirement && (
                     <button
                       onClick={() => onDeleteRequirement(req.id)}
-                      className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-600 p-1 transition-opacity shrink-0"
+                      className="opacity-100 md:opacity-0 md:group-hover:opacity-100 text-slate-400 hover:text-red-600 p-1 transition-opacity shrink-0"
                       title={isFil ? 'Burahin ang kahingian' : 'Delete requirement'}
                     >
                       <Trash2 className="w-3.5 h-3.5" />

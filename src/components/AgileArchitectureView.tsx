@@ -37,10 +37,12 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
         <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
           <div>
             <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full uppercase tracking-wider">
-              {isFil ? 'BSIT Developmental Research Capstone' : 'BSIT Developmental Research Capstone'}
+              {isFil ? 'BSIT na Pananaliksik na Capstone' : 'BSIT Developmental Research Capstone'}
             </span>
             <h2 className="text-xl sm:text-2xl font-bold text-slate-900 mt-2">
-              Web-Based Document Request and Processing System for the Residents of Kaong
+              {isFil 
+                ? 'Web-Based na Sistema ng Kahilingan at Pagproseso ng Dokumento para sa mga Residente ng Kaong'
+                : 'Web-Based Document Request and Processing System for the Residents of Kaong'}
             </h2>
             <p className="text-sm text-emerald-800 font-medium">
               Barangay Kaong, Silang, Cavite, Philippines
@@ -66,7 +68,7 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70">
             <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm mb-1.5">
               <GitBranch className="w-4 h-4" />
-              <span>Agile Development Model</span>
+              <span>{isFil ? 'Agile Development Model' : 'Agile Development Model'}</span>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
               {isFil 
@@ -121,7 +123,7 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-bold text-emerald-800 bg-emerald-200/70 px-2 py-0.5 rounded">
-                  CYCLE 1 · READY
+                  {isFil ? 'SIKLO 1 · NAKATAKDA' : 'CYCLE 1 · READY'}
                 </span>
                 <CheckCircle className="w-4 h-4 text-emerald-600" />
               </div>
@@ -129,12 +131,12 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
                 {isFil ? 'Pundasyon, Auth & Database' : 'Foundations, Auth & Requirements'}
               </h4>
               <ul className="text-xs text-slate-600 space-y-1.5">
-                <li>✓ Relational SQLite (9 tables)</li>
-                <li>✓ Bcrypt hashed passwords & JWT</li>
-                <li>✓ Resident & Staff role access</li>
-                <li>✓ 4 Core Documents & Requirements</li>
-                <li>✓ Staff requirement editor</li>
-                <li>✓ Pre-seeded demo credentials</li>
+                <li>✓ {isFil ? 'Relasyonal na SQLite (9 talahanayan)' : 'Relational SQLite (9 tables)'}</li>
+                <li>✓ {isFil ? 'Bcrypt na passwords at JWT' : 'Bcrypt hashed passwords & JWT'}</li>
+                <li>✓ {isFil ? 'Access para sa Residente & Kawani' : 'Resident & Staff role access'}</li>
+                <li>✓ {isFil ? '4 Pangunahing Dokumento & Kahingian' : '4 Core Documents & Requirements'}</li>
+                <li>✓ {isFil ? 'Editor ng kahingian para sa kawani' : 'Staff requirement editor'}</li>
+                <li>✓ {isFil ? 'Naitakdang demo credentials' : 'Pre-seeded demo credentials'}</li>
               </ul>
             </div>
             <div className="mt-4 pt-3 border-t border-emerald-200 text-[11px] font-semibold text-emerald-800 flex items-center justify-between">
@@ -148,7 +150,7 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">
-                  CYCLE 2 · NEXT
+                  {isFil ? 'SIKLO 2 · SUSUNOD' : 'CYCLE 2 · NEXT'}
                 </span>
                 <Clock className="w-4 h-4 text-slate-400" />
               </div>
@@ -156,11 +158,11 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
                 {isFil ? 'Pagsusumite & Upload ng ID' : 'Online Form & Uploads'}
               </h4>
               <ul className="text-xs text-slate-600 space-y-1.5">
-                <li>• Multi-step online request form</li>
-                <li>• Purpose specification</li>
-                <li>• Upload requirements & Valid ID</li>
-                <li>• Manual staff ID verification</li>
-                <li>• Tracking number generator</li>
+                <li>• {isFil ? 'Maramihang hakbang na online form' : 'Multi-step online request form'}</li>
+                <li>• {isFil ? 'Pagtukoy ng layunin ng dokumento' : 'Purpose specification'}</li>
+                <li>• {isFil ? 'Upload ng mga kahingian at Valid ID' : 'Upload requirements & Valid ID'}</li>
+                <li>• {isFil ? 'Manwal na beripikasyon ng ID ng kawani' : 'Manual staff ID verification'}</li>
+                <li>• {isFil ? 'Tagagawa ng tracking number' : 'Tracking number generator'}</li>
               </ul>
             </div>
             <div className="mt-4 pt-3 border-t border-slate-200 text-[11px] font-semibold text-slate-500">
@@ -173,7 +175,7 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">
-                  CYCLE 3
+                  {isFil ? 'SIKLO 3' : 'CYCLE 3'}
                 </span>
                 <Clock className="w-4 h-4 text-slate-400" />
               </div>
@@ -181,11 +183,11 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
                 {isFil ? 'Staff Dashboard & Queue' : 'Staff Queue & Tracking'}
               </h4>
               <ul className="text-xs text-slate-600 space-y-1.5">
-                <li>• FIFO Queue (Fairness focus)</li>
-                <li>• 7 status transitions</li>
-                <li>• Approve / Needs Correction</li>
-                <li>• Authorized pickup designee</li>
-                <li>• Resident real-time tracking</li>
+                <li>• {isFil ? 'FIFO na Pila (Pantay na Serbisyo)' : 'FIFO Queue (Fairness focus)'}</li>
+                <li>• {isFil ? '7 transisyon ng status' : '7 status transitions'}</li>
+                <li>• {isFil ? 'Apruba / Kailangan ng Saklang' : 'Approve / Needs Correction'}</li>
+                <li>• {isFil ? 'Itinalagang kinatawan sa pickup' : 'Authorized pickup designee'}</li>
+                <li>• {isFil ? 'Real-time subaybayan ng residente' : 'Resident real-time tracking'}</li>
               </ul>
             </div>
             <div className="mt-4 pt-3 border-t border-slate-200 text-[11px] font-semibold text-slate-500">
@@ -198,7 +200,7 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[11px] font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">
-                  CYCLE 4
+                  {isFil ? 'SIKLO 4' : 'CYCLE 4'}
                 </span>
                 <Clock className="w-4 h-4 text-slate-400" />
               </div>
@@ -206,11 +208,11 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
                 {isFil ? 'SMS Gateway & TAM Module' : 'SMS Gateway & TAM Eval'}
               </h4>
               <ul className="text-xs text-slate-600 space-y-1.5">
-                <li>• Pluggable SMS (Mock & Semaphore)</li>
-                <li>• Ready for Pickup alert</li>
-                <li>• 5-point Likert TAM Survey</li>
-                <li>• Mean score + verbal interpretation</li>
-                <li>• Final capstone polish</li>
+                <li>• {isFil ? 'Pluggable SMS (Mock at Semaphore)' : 'Pluggable SMS (Mock & Semaphore)'}</li>
+                <li>• {isFil ? 'Alerto kapag Handa nang I-claim' : 'Ready for Pickup alert'}</li>
+                <li>• {isFil ? '5-point Likert na TAM Survey' : '5-point Likert TAM Survey'}</li>
+                <li>• {isFil ? 'Mean score + interpretasyon' : 'Mean score + verbal interpretation'}</li>
+                <li>• {isFil ? 'Panghuling paghahanda ng capstone' : 'Final capstone polish'}</li>
               </ul>
             </div>
             <div className="mt-4 pt-3 border-t border-slate-200 text-[11px] font-semibold text-slate-500">
@@ -250,33 +252,33 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
         {/* 9 Tables Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-4">
           {[
-            { name: 'users', desc: 'Residents, Staff, Admin credentials & Purok address', count: overview?.counts.users || 3, status: 'Active & Seeded' },
-            { name: 'documents', desc: 'Barangay Clearance, ID, Indigency, Cedula definitions', count: overview?.counts.documents || 4, status: 'Active & Seeded' },
-            { name: 'requirements', desc: 'Dynamic requirement checklists per document', count: overview?.counts.requirements || 11, status: 'Active & Configurable' },
-            { name: 'requests', desc: 'Tracking number, purpose, FIFO queue position, status', count: overview?.counts.requests || 0, status: 'Cycle 2 Ready' },
-            { name: 'uploads', desc: 'Uploaded requirement files, valid IDs, file metadata', count: 0, status: 'Cycle 2 Ready' },
-            { name: 'status_history', desc: 'Audit trail of all 7 workflow state transitions', count: 0, status: 'Cycle 3 Ready' },
-            { name: 'authorized_pickups', desc: 'Designated representative name, relationship & ID details', count: 0, status: 'Cycle 3 Ready' },
-            { name: 'sms_logs', desc: 'Dispatched SMS alerts (Mock DB log & Semaphore gateway)', count: 0, status: 'Cycle 4 Ready' },
-            { name: 'evaluations', desc: 'TAM 5-point Likert questionnaire responses (PU, PEOU, BI)', count: overview?.counts.evaluations || 0, status: 'Cycle 4 Ready' },
+            { name: 'users', desc: 'Residents, Staff, Admin credentials & Purok address', descFil: 'Kredensyal ng residente, kawani, admin at Purok', count: overview?.counts.users || 3, status: 'Active & Seeded', statusFil: 'Aktibo at may laman' },
+            { name: 'documents', desc: 'Barangay Clearance, ID, Indigency, Cedula definitions', descFil: 'Kahulugan ng Clearance, ID, Indigency, Cedula', count: overview?.counts.documents || 4, status: 'Active & Seeded', statusFil: 'Aktibo at may laman' },
+            { name: 'requirements', desc: 'Dynamic requirement checklists per document', descFil: 'Dinamikong checklist ng kahingian bawat dokumento', count: overview?.counts.requirements || 11, status: 'Active & Configurable', statusFil: 'Aktibo at nababago' },
+            { name: 'requests', desc: 'Tracking number, purpose, FIFO queue position, status', descFil: 'Tracking number, layunin, posisyon sa FIFO pila, status', count: overview?.counts.requests || 0, status: 'Cycle 2 Ready', statusFil: 'Handa sa Siklo 2' },
+            { name: 'uploads', desc: 'Uploaded requirement files, valid IDs, file metadata', descFil: 'Upload na file, valid ID at metadata nito', count: 0, status: 'Cycle 2 Ready', statusFil: 'Handa sa Siklo 2' },
+            { name: 'status_history', desc: 'Audit trail of all 7 workflow state transitions', descFil: 'Audit trail ng lahat ng 7 transisyon ng workflow', count: 0, status: 'Cycle 3 Ready', statusFil: 'Handa sa Siklo 3' },
+            { name: 'authorized_pickups', desc: 'Designated representative name, relationship & ID details', descFil: 'Pangalan, relasyon at detalye ng ID ng kinatawan', count: 0, status: 'Cycle 3 Ready', statusFil: 'Handa sa Siklo 3' },
+            { name: 'sms_logs', desc: 'Dispatched SMS alerts (Mock DB log & Semaphore gateway)', descFil: 'Ipinag-googlog na SMS alerto (Mock at Semaphore)', count: 0, status: 'Cycle 4 Ready', statusFil: 'Handa sa Siklo 4' },
+            { name: 'evaluations', desc: 'TAM 5-point Likert questionnaire responses (PU, PEOU, BI)', descFil: 'TAM 5-point Likert na tugon (PU, PEOU, BI)', count: overview?.counts.evaluations || 0, status: 'Cycle 4 Ready', statusFil: 'Handa sa Siklo 4' },
           ].map((table) => (
             <div key={table.name} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between">
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="font-mono text-xs font-bold text-emerald-950">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="font-mono text-xs font-bold text-emerald-950 truncate">
                     {table.name}
                   </span>
-                  <span className="text-[10px] font-semibold text-slate-500 tabular-nums">
+                  <span className="text-[10px] font-semibold text-slate-500 tabular-nums shrink-0">
                     {table.count} {isFil ? 'rekord' : 'records'}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-snug">
-                  {table.desc}
+                  {isFil ? table.descFil : table.desc}
                 </p>
               </div>
               <div className="mt-2 text-[10px] font-semibold text-emerald-800 flex items-center gap-1">
-                <CheckCircle className="w-3 h-3 text-emerald-600" />
-                <span>{table.status}</span>
+                <CheckCircle className="w-3 h-3 text-emerald-600 shrink-0" />
+                <span>{isFil ? table.statusFil : table.status}</span>
               </div>
             </div>
           ))}

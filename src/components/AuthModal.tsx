@@ -73,8 +73,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-200 relative my-8">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-8 shadow-2xl border border-slate-200 relative my-6 sm:my-8">
         {/* Close Button */}
         <button
           onClick={onClose}
@@ -108,7 +108,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               activeTab === 'login' ? 'bg-white text-emerald-950 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {isFil ? 'Sign In' : 'Sign In'}
+            {isFil ? 'Mag-sign In' : 'Sign In'}
           </button>
           <button
             type="button"

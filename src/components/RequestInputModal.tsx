@@ -171,8 +171,8 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-8 shadow-2xl border border-slate-200 relative my-6 max-h-[92vh] overflow-y-auto flex flex-col justify-between">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-8 shadow-2xl border border-slate-200 relative my-6 sm:my-8 max-h-[93vh] sm:max-h-[92vh] overflow-y-auto flex flex-col justify-between">
         {/* Close Button */}
         {step !== 'receipt' && (
           <button
@@ -197,12 +197,12 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900 leading-tight">
             {document.name}
           </h2>
-          <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-1">
             <span className="font-semibold text-emerald-800">{document.tagalog_name}</span>
             <span>·</span>
-            <span>{isFil ? 'Halaga:' : 'Fee:'} <strong className="text-slate-900">{document.processing_fee === 0 ? 'LIBRE' : `₱${document.processing_fee.toFixed(2)}`}</strong></span>
+            <span>{isFil ? 'Halaga:' : 'Fee:'} <strong className="text-slate-900">{document.processing_fee === 0 ? (isFil ? 'LIBRE' : 'FREE') : `₱${document.processing_fee.toFixed(2)}`}</strong></span>
             <span>·</span>
-            <span>{isFil ? 'Pagproseso:' : 'Turnaround:'} <strong className="text-slate-900">{document.processing_days} {isFil ? 'araw' : 'day'}</strong></span>
+            <span>{isFil ? 'Pagproseso:' : 'Turnaround:'} <strong className="text-slate-900">{document.processing_days} {isFil ? 'araw' : document.processing_days === 1 ? 'day' : 'days'}</strong></span>
           </div>
         </div>
 
@@ -210,9 +210,9 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
         {step !== 'receipt' && (
           <div className="flex items-center justify-between mb-6 px-1">
             {[
-              { num: 1, label: isFil ? 'Personal' : 'Personal' },
+              { num: 1, label: isFil ? 'Personal' : 'Personal Info' },
               { num: 2, label: isFil ? 'Layunin' : 'Purpose' },
-              { num: 3, label: isFil ? 'Upload ID' : 'Uploads' },
+              { num: 3, label: isFil ? 'Upload' : 'Uploads' },
               { num: 4, label: isFil ? 'Pickup' : 'Pickup' },
             ].map((s) => (
               <div 
