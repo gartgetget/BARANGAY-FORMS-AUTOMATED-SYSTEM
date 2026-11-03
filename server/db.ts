@@ -1,7 +1,7 @@
 import { MongoClient, Db, Collection, Document as MongoDocument, FindOneAndUpdateOptions } from 'mongodb';
 import bcrypt from 'bcryptjs';
 
-export const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017';
+export const MONGODB_URI = process.env.MONGODB_URI;
 export const DB_NAME = process.env.MONGODB_DB_NAME || 'kaong_system';
 
 export const COLLECTIONS = {
@@ -21,8 +21,11 @@ export type AppDoc = MongoDocument & { _id: number };
 let client: MongoClient | null = null;
 let database: Db | null = null;
 
-export async function connectDb(uri: string = MONGODB_URI, dbName: string = DB_NAME): Promise<Db> {
+export async function connectDb(uri: string | undefined = MONGODB_URI, dbName: string = DB_NAME): Promise<Db> {
   if (database) return database;
+  if (!uri?.trim()) {
+    throw new Error('MONGODB_URI must be set in the local environment.');
+  }
 
   client = new MongoClient(uri, {
     serverSelectionTimeoutMS: 8000,
@@ -111,9 +114,18 @@ async function seedIfEmpty(db: Db): Promise<void> {
   const userCount = await usersColl.countDocuments();
   if (userCount > 0) return;
 
-  const residentHash = await bcrypt.hash('process.env.SEED_RESIDENT_PASSWORD!', 10);
-  const staffHash = await bcrypt.hash('process.env.SEED_STAFF_PASSWORD!', 10);
-  const adminHash = await bcrypt.hash('process.env.SEED_ADMIN_PASSWORD!', 10);
+  const seedPasswords = {
+    resident: process.env.SEED_RESIDENT_PASSWORD,
+    staff: process.env.SEED_STAFF_PASSWORD,
+    admin: process.env.SEED_ADMIN_PASSWORD,
+  };
+  if (!seedPasswords.resident || !seedPasswords.staff || !seedPasswords.admin) {
+    throw new Error('Set all SEED_*_PASSWORD values in .env before initializing demo accounts.');
+  }
+
+  const residentHash = await bcrypt.hash(seedPasswords.resident, 10);
+  const staffHash = await bcrypt.hash(seedPasswords.staff, 10);
+  const adminHash = await bcrypt.hash(seedPasswords.admin, 10);
   const now = new Date();
 
   await counters.updateOne(
@@ -125,18 +137,18 @@ async function seedIfEmpty(db: Db): Promise<void> {
   await usersColl.insertMany([
     {
       _id: 1, email: 'resident@example.invalid', password_hash: residentHash, full_name: 'Demo Resident',
-      role: 'resident', contact_number: '0000000000', address_purok: 'Purok 3, Barangay Kaong',
-      birthdate: '1995-06-12', civil_status: 'Single', is_verified: 1, created_at: now,
+      role: 'resident', contact_number: '', address_purok: 'Demo address',
+      birthdate: '2000-01-01', civil_status: 'Not provided', is_verified: 1, created_at: now,
     },
     {
       _id: 2, email: 'staff@example.invalid', password_hash: staffHash, full_name: 'Demo Staff',
-      role: 'staff', contact_number: '0000000000', address_purok: 'Purok 1, Barangay Kaong',
-      birthdate: '1988-11-20', civil_status: 'Married', is_verified: 1, created_at: now,
+      role: 'staff', contact_number: '', address_purok: 'Demo address',
+      birthdate: '2000-01-01', civil_status: 'Not provided', is_verified: 1, created_at: now,
     },
     {
       _id: 3, email: 'admin@example.invalid', password_hash: adminHash, full_name: 'Demo Admin',
-      role: 'admin', contact_number: '0000000000', address_purok: 'Purok 2, Barangay Kaong',
-      birthdate: '1975-03-15', civil_status: 'Married', is_verified: 1, created_at: now,
+      role: 'admin', contact_number: '', address_purok: 'Demo address',
+      birthdate: '2000-01-01', civil_status: 'Not provided', is_verified: 1, created_at: now,
     },
   ]);
 

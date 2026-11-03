@@ -203,7 +203,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   required
                   value={regFullName}
                   onChange={(e) => setRegFullName(e.target.value)}
-                  placeholder="hal. Demo Staff"
+                  placeholder="hal. Alex Sample"
                   className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
                 />
               </div>

@@ -18,7 +18,10 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const JWT_SECRET = process.env.JWT_SECRET!;
+const JWT_SECRET = process.env.JWT_SECRET?.trim() || '';
+if (!JWT_SECRET) {
+  throw new Error('JWT_SECRET must be set in the local environment.');
+}
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
 interface AuthUser {
