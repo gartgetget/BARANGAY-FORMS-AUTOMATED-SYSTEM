@@ -20,29 +20,49 @@ export const COLLECTIONS = {
 export type AppDoc = MongoDocument & { _id: number };
 let client: MongoClient | null = null;
 let database: Db | null = null;
+let connectionPromise: Promise<Db> | null = null;
 
 export async function connectDb(uri: string | undefined = MONGODB_URI, dbName: string = DB_NAME): Promise<Db> {
   if (database) return database;
   if (!uri?.trim()) {
-    throw new Error('MONGODB_URI must be set in the local environment.');
+    throw new Error('MONGODB_URI must be configured.');
   }
 
-  client = new MongoClient(uri, {
-    serverSelectionTimeoutMS: 8000,
-  });
+  if (connectionPromise) return connectionPromise;
 
-  await client.connect();
-  database = client.db(dbName);
+  const pendingConnection = (async () => {
+    const connectingClient = new MongoClient(uri, {
+      serverSelectionTimeoutMS: 8000,
+    });
+    client = connectingClient;
 
-  // Unique indexes mirroring former SQLite constraints
-  await collOf(database, COLLECTIONS.users).createIndex({ email: 1 }, { unique: true });
-  await collOf(database, COLLECTIONS.requests).createIndex({ tracking_number: 1 }, { unique: true });
-  await collOf(database, COLLECTIONS.documents).createIndex({ code: 1 }, { unique: true });
+    try {
+      await connectingClient.connect();
+      const connectedDatabase = connectingClient.db(dbName);
 
-  await seedIfEmpty(database);
+      // Unique indexes mirroring former SQLite constraints
+      await collOf(connectedDatabase, COLLECTIONS.users).createIndex({ email: 1 }, { unique: true });
+      await collOf(connectedDatabase, COLLECTIONS.requests).createIndex({ tracking_number: 1 }, { unique: true });
+      await collOf(connectedDatabase, COLLECTIONS.documents).createIndex({ code: 1 }, { unique: true });
 
-  console.log(`[Barangay Kaong System] Connected to MongoDB: ${dbName}`);
-  return database;
+      await seedIfEmpty(connectedDatabase);
+
+      database = connectedDatabase;
+      console.log(`[Barangay Kaong System] Connected to MongoDB: ${dbName}`);
+      return connectedDatabase;
+    } catch (err) {
+      await connectingClient.close().catch(() => {});
+      if (client === connectingClient) client = null;
+      throw err;
+    }
+  })();
+
+  connectionPromise = pendingConnection;
+  try {
+    return await pendingConnection;
+  } finally {
+    if (connectionPromise === pendingConnection) connectionPromise = null;
+  }
 }
 
 export function getDb(): Db {
@@ -57,6 +77,7 @@ export async function closeDb(): Promise<void> {
     await client.close();
     client = null;
     database = null;
+    connectionPromise = null;
   }
 }
 

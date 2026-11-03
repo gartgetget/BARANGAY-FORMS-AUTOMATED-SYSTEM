@@ -58,13 +58,39 @@ async function createApp() {
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
   app.use('/api', async (_req: Request, res: Response, next: NextFunction) => {
+    if (!process.env.MONGODB_URI?.trim()) {
+      return res.status(503).json({
+        error: 'Server setup incomplete: add MONGODB_URI to the Vercel environment variables.',
+      });
+    }
+
     try {
       await connectDb();
       next();
     } catch (err) {
-      console.error('[Barangay Kaong System] API database initialization failed:', err);
+      const errorName = err instanceof Error ? err.name : 'UnknownError';
+      const errorCode =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String(err.code)
+          : undefined;
+      console.error('[Barangay Kaong System] API database initialization failed:', {
+        errorName,
+        errorCode,
+      });
+
+      let error = 'Database setup failed. Check the Vercel function logs for the error type.';
+      if (errorName === 'MongoParseError') {
+        error = 'MONGODB_URI is not a valid MongoDB connection string.';
+      } else if (errorCode === '18' || errorCode === '8000') {
+        error = 'MongoDB authentication failed. Verify the database username and password in MONGODB_URI.';
+      } else if (errorName === 'MongoServerSelectionError') {
+        error = 'Cannot reach MongoDB. Verify the Atlas network access list allows Vercel and check MONGODB_URI.';
+      } else if (err instanceof Error && err.message.includes('SEED_')) {
+        error = err.message;
+      }
+
       res.status(503).json({
-        error: 'The API is unavailable. Verify MONGODB_URI and the database network settings.',
+        error,
       });
     }
   });
