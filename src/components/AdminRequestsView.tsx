@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AdminRequestItem, Language } from '../types.ts';
-import { fetchAllRequests, fetchRequestDetails, updateRequestStatus } from '../api.ts';
+import { deleteRequests, fetchAllRequests, fetchRequestDetails, updateRequestStatus } from '../api.ts';
 import {
   MonitorPlay,
   Search,
@@ -14,7 +14,8 @@ import {
   X,
   Printer,
   Loader2,
-  ClipboardList
+  ClipboardList,
+  Trash2
 } from 'lucide-react';
 
 interface AdminRequestsViewProps {
@@ -64,6 +65,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [handlingRequest, setHandlingRequest] = useState<AdminRequestItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
   const loadRequests = async () => {
     setLoading(true);
@@ -90,6 +92,25 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
     return byStatus;
   }, [requests]);
 
+  const handleDeleteSelected = async () => {
+    if (selectedIds.length === 0) return;
+
+    const confirmed = window.confirm(
+      isFil
+        ? `Tanggalin ang ${selectedIds.length} napiling kahilingan?`
+        : `Delete the ${selectedIds.length} selected application(s)?`
+    );
+    if (!confirmed) return;
+
+    try {
+      await deleteRequests(selectedIds);
+      setRequests(prev => prev.filter(item => !selectedIds.includes(item.id)));
+      setSelectedIds([]);
+    } catch (err: any) {
+      alert(err.message || (isFil ? 'Hindi natanggal ang mga napiling aplikasyon.' : 'Unable to delete selected applications.'));
+    }
+  };
+
   const filtered = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     return requests.filter(r => {
@@ -104,6 +125,8 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
       );
     });
   }, [requests, searchQuery, statusFilter]);
+
+  const allVisibleSelected = filtered.length > 0 && filtered.every(req => selectedIds.includes(req.id));
 
   return (
     <div className="space-y-6">
@@ -183,9 +206,38 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
               className="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm focus:border-emerald-600 focus:outline-none shadow-sm"
             />
           </div>
-          <span className="text-xs text-slate-500 shrink-0">
-            {filtered.length} / {requests.length} {isFil ? 'kakilingan ipinakita' : 'requests shown'}
-          </span>
+          <div className="flex items-center gap-2">
+            <label className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allVisibleSelected}
+                onChange={() => {
+                  const visibleIds = filtered.map(req => req.id);
+                  setSelectedIds(prev => {
+                    const next = new Set(prev);
+                    if (visibleIds.every(id => next.has(id))) {
+                      visibleIds.forEach(id => next.delete(id));
+                    } else {
+                      visibleIds.forEach(id => next.add(id));
+                    }
+                    return [...next];
+                  });
+                }}
+                className="h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-500"
+              />
+              {isFil ? 'Piliin lahat' : 'Select all'}
+            </label>
+            <button
+              type="button"
+              onClick={handleDeleteSelected}
+              disabled={selectedIds.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-[11px] sm:text-xs font-bold transition-colors"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              {isFil ? 'Tanggalin ang napili' : 'Delete selected'}
+              {selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
+            </button>
+          </div>
         </div>
 
         {/* Status Filter Chips */}
@@ -251,8 +303,18 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
                   {filtered.map(req => (
                     <tr key={req.id} className="hover:bg-emerald-50/40 transition-colors">
                       <td className="px-4 py-3">
-                        <div className="font-mono font-extrabold text-emerald-950 text-[11px]">{req.tracking_number}</div>
-                        <div className="text-[10px] text-slate-400">#{req.queue_number} {isFil ? 'sa pila' : 'in line'}</div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(req.id)}
+                            onChange={() => setSelectedIds(prev => prev.includes(req.id) ? prev.filter(id => id !== req.id) : [...prev, req.id])}
+                            className="h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-500"
+                          />
+                          <div>
+                            <div className="font-mono font-extrabold text-emerald-950 text-[11px]">{req.tracking_number}</div>
+                            <div className="text-[10px] text-slate-400">#{req.queue_number} {isFil ? 'sa pila' : 'in line'}</div>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-900 truncate max-w-[160px]">{req.resident_name}</div>
@@ -296,9 +358,17 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
             {filtered.map(req => (
               <div key={req.id} className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-mono text-xs font-extrabold text-emerald-950">{req.tracking_number}</div>
-                    <div className="text-[10px] text-slate-400">#{req.queue_number} {isFil ? 'sa pila' : 'in line'} · {new Date(req.created_at).toLocaleDateString()}</div>
+                  <div className="flex items-start gap-2 min-w-0 flex-1">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(req.id)}
+                      onChange={() => setSelectedIds(prev => prev.includes(req.id) ? prev.filter(id => id !== req.id) : [...prev, req.id])}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-500"
+                    />
+                    <div className="min-w-0">
+                      <div className="font-mono text-xs font-extrabold text-emerald-950">{req.tracking_number}</div>
+                      <div className="text-[10px] text-slate-400">#{req.queue_number} {isFil ? 'sa pila' : 'in line'} · {new Date(req.created_at).toLocaleDateString()}</div>
+                    </div>
                   </div>
                   <StatusBadge status={req.status} language={language} />
                 </div>
@@ -360,6 +430,7 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
   const [loadingDetails, setLoadingDetails] = useState(true);
   const [nextStatus, setNextStatus] = useState<string>(request.status);
   const [remarks, setRemarks] = useState(request.staff_remarks || '');
+  const [paymentVerified, setPaymentVerified] = useState<boolean>(Boolean(request.payment_verified));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -389,8 +460,8 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
 
     setSaving(true);
     try {
-      const updated = await updateRequestStatus(request.id, nextStatus, remarks.trim() || undefined);
-      onUpdated({ ...request, ...updated });
+      const updated = await updateRequestStatus(request.id, nextStatus, remarks.trim() || undefined, paymentVerified);
+      onUpdated({ ...request, ...updated, payment_verified: paymentVerified });
     } catch (err: any) {
       setError(err.message || 'Failed to update request.');
     } finally {
@@ -552,6 +623,20 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
               <MonitorPlay className="w-4 h-4 text-emerald-700" />
               {isFil ? 'I-handle ang Kahilingan' : 'Handle This Request'}
             </h4>
+
+            <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-white p-3 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={paymentVerified}
+                onChange={(e) => setPaymentVerified(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-500"
+              />
+              <label className="cursor-pointer leading-relaxed">
+                {isFil
+                  ? 'Na-verify ko na ang residente ay nakapagbayad at handa na ang document generation.'
+                  : 'I verified that the resident has paid and the document may be generated for printing.'}
+              </label>
+            </div>
 
             {isFinalized ? (
               <p className="text-xs text-slate-500 italic">

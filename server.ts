@@ -392,6 +392,8 @@ async function createApp() {
         specific_details: specific_details ? String(specific_details).trim() : null,
         status: 'Submitted',
         staff_remarks: null,
+        payment_verified: false,
+        document_generated: false,
         queue_number: queueNumber,
         created_at: now,
         updated_at: now,
@@ -484,7 +486,7 @@ async function createApp() {
           { projection: { name: 1, tagalog_name: 1, processing_fee: 1, processing_days: 1 } }
         );
         const reqUploads = await col(COLLECTIONS.uploads)
-          .find({ request_id: r._id }, { projection: { file_url: 0 } })
+          .find({ request_id: r._id })
           .toArray();
         const pickup = await col(COLLECTIONS.authorizedPickups).findOne({ request_id: r._id });
         const history = await col(COLLECTIONS.statusHistory)
@@ -597,10 +599,76 @@ async function createApp() {
     }
   });
 
+  const deleteRequestRecord = async (requestId: number) => {
+    await col(COLLECTIONS.uploads).deleteMany({ request_id: requestId });
+    await col(COLLECTIONS.authorizedPickups).deleteMany({ request_id: requestId });
+    await col(COLLECTIONS.statusHistory).deleteMany({ request_id: requestId });
+    await col(COLLECTIONS.requests).deleteOne({ _id: requestId });
+  };
+
+  app.delete('/api/requests/:id', authenticateToken, async (req: Request, res: Response) => {
+    try {
+      const requestId = toObjectIdValue(req.params.id);
+      const existing = await col(COLLECTIONS.requests).findOne({ _id: requestId });
+
+      if (!existing) {
+        return res.status(404).json({ error: 'Document request not found.' });
+      }
+
+      if (req.user!.role === 'resident' && existing.user_id !== req.user!.id) {
+        return res.status(403).json({ error: 'You can only delete your own requests.' });
+      }
+
+      await deleteRequestRecord(requestId);
+      return res.json({ message: 'Request deleted successfully.' });
+    } catch (err: any) {
+      if ((err as any).status === 400) {
+        return res.status(400).json({ error: err.message });
+      }
+      return res.status(500).json({ error: 'Failed to delete request: ' + err.message });
+    }
+  });
+
+  app.delete('/api/requests/bulk-delete', authenticateToken, async (req: Request, res: Response) => {
+    try {
+      const { ids } = req.body;
+      const requestIds = Array.isArray(ids)
+        ? ids.map((value: any) => toObjectIdValue(value))
+        : [];
+
+      if (requestIds.length === 0) {
+        return res.status(400).json({ error: 'Please select at least one request to delete.' });
+      }
+
+      const records = await col(COLLECTIONS.requests).find({ _id: { $in: requestIds } }).toArray();
+      if (records.length === 0) {
+        return res.status(404).json({ error: 'No matching requests found.' });
+      }
+
+      if (req.user!.role === 'resident') {
+        const unauthorized = records.filter(record => record.user_id !== req.user!.id);
+        if (unauthorized.length > 0) {
+          return res.status(403).json({ error: 'You can only delete your own requests.' });
+        }
+      }
+
+      for (const record of records) {
+        await deleteRequestRecord(record._id);
+      }
+
+      return res.json({ message: `${records.length} request(s) deleted successfully.` });
+    } catch (err: any) {
+      if ((err as any).status === 400) {
+        return res.status(400).json({ error: err.message });
+      }
+      return res.status(500).json({ error: 'Failed to delete selected requests: ' + err.message });
+    }
+  });
+
   // Staff/Admin: Handle a request (update status + remarks)
   app.put('/api/requests/:id/status', authenticateToken, requireStaffOrAdmin, async (req: Request, res: Response) => {
     try {
-      const { status, remarks } = req.body;
+      const { status, remarks, payment_verified } = req.body;
 
       if (!status || !ALLOWED_STATUSES.includes(status)) {
         return res.status(400).json({ error: `Invalid status. Must be one of: ${ALLOWED_STATUSES.join(', ')}.` });
@@ -619,9 +687,17 @@ async function createApp() {
         return res.status(409).json({ error: `This request is already finalized (${existing.status}) and can no longer be changed.` });
       }
 
+      const normalizedPaymentVerified = Boolean(payment_verified);
       await col(COLLECTIONS.requests).updateOne(
         { _id: existing._id },
-        { $set: { status, staff_remarks: remarks ? String(remarks).trim() : null, updated_at: new Date() } }
+        {
+          $set: {
+            status,
+            staff_remarks: remarks ? String(remarks).trim() : null,
+            payment_verified: normalizedPaymentVerified,
+            updated_at: new Date(),
+          }
+        }
       );
 
       await col(COLLECTIONS.statusHistory).insertOne({

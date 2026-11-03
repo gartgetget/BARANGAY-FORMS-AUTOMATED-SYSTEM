@@ -64,6 +64,14 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
     file_type: string;
     file_size: number;
   }>>([]);
+  const [paymentProof, setPaymentProof] = useState<{
+    requirement_id?: number;
+    requirement_title?: string;
+    file_name: string;
+    file_url: string;
+    file_type: string;
+    file_size: number;
+  } | null>(null);
 
   // Authorized pickup states
   const [hasAuthorizedPickup, setHasAuthorizedPickup] = useState(false);
@@ -112,6 +120,30 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
     setUploadedFiles(prev => prev.filter((_, idx) => idx !== index));
   };
 
+  const handlePaymentProofUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const file = files[0];
+    if (file.size > 5 * 1024 * 1024) {
+      setError(isFil ? 'Masyadong malaki ang proof of payment (maximum 5MB).' : 'Payment proof is too large (max 5MB).');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const fileUrl = event.target?.result as string;
+      setPaymentProof({
+        requirement_title: 'Payment Proof',
+        file_name: file.name,
+        file_url: fileUrl,
+        file_type: file.type,
+        file_size: file.size,
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -144,13 +176,23 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
           valid_id_number: pickupIdNumber.trim() || 'To be presented at pickup',
           contact_number: pickupContact.trim() || contactNumber,
         } : undefined,
-        uploads: uploadedFiles.map(f => ({
-          requirement_id: f.requirement_id,
-          file_name: f.file_name,
-          file_url: f.file_url,
-          file_type: f.file_type,
-          file_size: f.file_size,
-        }))
+        uploads: [
+          ...uploadedFiles.map(f => ({
+            requirement_id: f.requirement_id,
+            file_name: f.file_name,
+            file_url: f.file_url,
+            file_type: f.file_type,
+            file_size: f.file_size,
+          })),
+          ...(paymentProof ? [{
+            requirement_id: undefined,
+            requirement_title: 'Payment Proof',
+            file_name: paymentProof.file_name,
+            file_url: paymentProof.file_url,
+            file_type: paymentProof.file_type,
+            file_size: paymentProof.file_size,
+          }] : [])
+        ]
       };
 
       const res = await submitRequest(payload);
@@ -505,6 +547,44 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
                     onChange={(e) => handleFileUpload(e, undefined, 'Uploaded Attachment')}
                   />
                 </label>
+              </div>
+
+              {/* Payment Proof Upload */}
+              <div className="p-4 border-2 border-dashed border-emerald-300 bg-emerald-50/50 rounded-2xl text-center">
+                <FileImage className="w-8 h-8 mx-auto text-emerald-700 mb-1.5" />
+                <p className="text-xs font-bold text-slate-800">
+                  {isFil ? 'Mag-upload ng Proof of Payment / Screenshot ng Bayad' : 'Upload Proof of Payment / Payment Screenshot'}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {isFil ? 'Litrato ng resibo o screenshot ng payment confirmation' : 'Receipt photo or payment confirmation screenshot'}
+                </p>
+
+                {paymentProof ? (
+                  <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-white border border-emerald-200 px-3 py-2 text-left">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-emerald-700 shrink-0" />
+                      <span className="text-xs font-semibold text-slate-800 truncate">{paymentProof.file_name}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentProof(null)}
+                      className="text-slate-400 hover:text-red-600 p-1 rounded"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <label className="mt-3 inline-flex items-center gap-2 px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold cursor-pointer shadow-sm">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{isFil ? 'Piliin ang Screenshot / Payment Photo' : 'Choose Payment Photo'}</span>
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      className="hidden"
+                      onChange={handlePaymentProofUpload}
+                    />
+                  </label>
+                )}
               </div>
 
               {/* Uploaded Files List */}
