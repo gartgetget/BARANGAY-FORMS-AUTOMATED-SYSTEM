@@ -164,15 +164,31 @@ export async function fetchAllRequests(): Promise<AdminRequestItem[]> {
   return data.requests;
 }
 
+export async function deleteRequest(requestId: number): Promise<void> {
+  await request(`/api/requests/${requestId}`, { method: 'DELETE' });
+}
+
+export async function deleteRequests(requestIds: number[]): Promise<void> {
+  await request('/api/requests/bulk-delete', {
+    method: 'DELETE',
+    body: JSON.stringify({ ids: requestIds }),
+  });
+}
+
 export async function fetchRequestDetails(requestId: number): Promise<any> {
   const data = await request<{ request: any }>(`/api/requests/${requestId}/details`);
   return data.request;
 }
 
-export async function updateRequestStatus(requestId: number, status: string, remarks?: string): Promise<any> {
+export async function updateRequestStatus(
+  requestId: number,
+  status: string,
+  remarks?: string,
+  paymentVerified?: boolean
+): Promise<any> {
   const data = await request<{ message: string; request: any }>(`/api/requests/${requestId}/status`, {
     method: 'PUT',
-    body: JSON.stringify({ status, remarks }),
+    body: JSON.stringify({ status, remarks, payment_verified: paymentVerified }),
   });
   return data.request;
 }

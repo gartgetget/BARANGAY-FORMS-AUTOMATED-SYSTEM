@@ -77,6 +77,8 @@ export interface RequestItem {
   specific_details?: string;
   status: 'Submitted' | 'Under Review' | 'Needs Correction' | 'Approved' | 'Ready for Pickup' | 'Released' | 'Rejected';
   staff_remarks?: string;
+  payment_verified?: boolean;
+  document_generated?: boolean;
   queue_number: number;
   created_at: string;
   updated_at: string;
