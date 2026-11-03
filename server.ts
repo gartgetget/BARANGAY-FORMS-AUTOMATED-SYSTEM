@@ -18,11 +18,15 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const JWT_SECRET = process.env.JWT_SECRET?.trim() || '';
-if (!JWT_SECRET) {
-  throw new Error('JWT_SECRET must be set in the local environment.');
-}
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+
+function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET?.trim();
+  if (!secret) {
+    throw new Error('JWT_SECRET must be configured.');
+  }
+  return secret;
+}
 
 interface AuthUser {
   id: number;
@@ -50,12 +54,20 @@ const toObjectIdValue = (value: string | number): number => {
 };
 
 async function createApp() {
-  // Ensure MongoDB is connected and seeded
-  await connectDb();
-
   const app = express();
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+  app.use('/api', async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      await connectDb();
+      next();
+    } catch (err) {
+      console.error('[Barangay Kaong System] API database initialization failed:', err);
+      res.status(503).json({
+        error: 'The API is unavailable. Verify MONGODB_URI and the database network settings.',
+      });
+    }
+  });
 
   // Auth Middleware
   const authenticateToken = (req: Request, res: Response, next: NextFunction) => {
@@ -67,7 +79,7 @@ async function createApp() {
     }
 
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as AuthUser;
+      const decoded = jwt.verify(token, getJwtSecret()) as AuthUser;
       req.user = decoded;
       next();
     } catch {
@@ -130,7 +142,7 @@ async function createApp() {
 
       const token = jwt.sign(
         { id: newId, email: safeUser!.email, role: safeUser!.role, full_name: safeUser!.full_name },
-        JWT_SECRET,
+        getJwtSecret(),
         { expiresIn: '7d' }
       );
 
@@ -169,7 +181,7 @@ async function createApp() {
 
       const token = jwt.sign(
         { id: user._id, email: user.email, role: user.role, full_name: user.full_name },
-        JWT_SECRET,
+        getJwtSecret(),
         { expiresIn: '7d' }
       );
 
