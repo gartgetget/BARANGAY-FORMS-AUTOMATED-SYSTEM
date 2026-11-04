@@ -1,6 +1,18 @@
 import React from 'react';
 import { User, Language } from '../types.ts';
-import { Shield, User as UserIcon, LogOut, Globe, CheckCircle, FileText } from 'lucide-react';
+import {
+  Shield,
+  User as UserIcon,
+  LogOut,
+  Globe,
+  CheckCircle,
+  FileText,
+  Clock3,
+  PanelsTopLeft,
+  ClipboardList,
+  ClipboardCheck,
+  type LucideIcon,
+} from 'lucide-react';
 import logoUrl from '../assets/images/logo.png';
 
 interface HeaderProps {
@@ -99,7 +111,14 @@ export const Header: React.FC<HeaderProps> = ({
       ];
 
   const visibleSubnavItems = subnavItems.filter((item): item is SubNavItem => item !== null);
-
+  const navIcons: Record<string, LucideIcon> = {
+    documents: FileText,
+    requests: ClipboardList,
+    'admin-requests': ClipboardCheck,
+    evaluation: ClipboardCheck,
+    fairness: Clock3,
+    architecture: PanelsTopLeft,
+  };
   return (
     <header className="sticky top-0 z-30 bg-emerald-950 text-white shadow-md border-b border-emerald-900">
       {/* Top Advisory Strip for Low Digital Literacy & Office Hours */}
@@ -110,19 +129,19 @@ export const Header: React.FC<HeaderProps> = ({
               {isFil ? 'Oras ng Tanggapan:' : 'Office Schedule:'}
             </span>
             {/* Short schedule for mobile */}
-            <span className="sm:hidden truncate">
+            <span className="lg:hidden truncate">
               {isFil
                 ? 'Lun-Huw 8:00 AM - 5:00 PM · Biy. Half-day · Sab-Linggo Sarado'
                 : 'Mon-Thu 8:00 AM - 5:00 PM · Fri Half-day · Sat-Sun Closed'}
             </span>
             {/* Full schedule for tablet/desktop */}
-            <span className="hidden sm:inline">
+            <span className="hidden lg:inline">
               {isFil
                 ? 'Lunes-Huwebes 8:00 AM - 5:00 PM | Biyernes 8:00 AM - 12:00 PM (Half-day) | Sabado-Linggo Sarado'
                 : 'Mon-Thu 8:00 AM - 5:00 PM | Fri 8:00 AM - 12:00 PM (Half-day) | Sat-Sun Closed'}
             </span>
           </div>
-          <div className="hidden sm:flex items-center gap-2 text-[11px] text-emerald-200 shrink-0">
+          <div className="hidden xl:flex items-center gap-2 text-[11px] text-emerald-200 shrink-0">
             <Shield className="w-3.5 h-3.5 text-amber-300" />
             <span>{isFil ? 'Pantay na Serbisyo (First-Come, First-Served)' : 'Fair Service (First-Come, First-Served)'}</span>
           </div>
@@ -133,8 +152,9 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
         {/* Zone 1: Logo / Wordmark / Brand */}
         <button
+          type="button"
           onClick={() => onNavigate('documents')}
-          className="flex items-center gap-2.5 text-left focus:outline-none group min-w-0"
+          className="flex items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-emerald-950 rounded-lg group min-w-0 cursor-pointer"
         >
           <img
             src={logoUrl}
@@ -158,82 +178,6 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
         </button>
-
-        {/* Zone 2: Navigation Links (desktop) */}
-        {!isAdmin && (
-          <nav className={`hidden xl:flex items-center ${canManageRequests ? 'gap-3 2xl:gap-4' : 'gap-4 2xl:gap-6'} text-[13px] font-medium`}>
-            <button
-          onClick={() => (isAdmin ? undefined : onNavigate('documents'))}
-              className={`transition-colors whitespace-nowrap hover:text-amber-300 ${
-                activeSection === 'documents' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
-              }`}
-            >
-              {canManageRequests
-                ? (isFil ? 'Mga Dokumento' : 'Documents')
-                : (isFil ? 'Mga Dokumento at Kahingian' : 'Documents & Requirements')}
-            </button>
-            <button
-              onClick={() => onNavigate('fairness')}
-              className={`transition-colors whitespace-nowrap hover:text-amber-300 ${
-                activeSection === 'fairness' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
-              }`}
-            >
-              {canManageRequests
-                ? (isFil ? 'Iskedyul' : 'Schedule')
-                : (isFil ? 'Patakaran sa Pagproseso' : 'Processing Policy & Hours')}
-            </button>
-            <button
-              onClick={() => onNavigate('architecture')}
-              className={`transition-colors whitespace-nowrap hover:text-amber-300 ${
-                activeSection === 'architecture' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
-              }`}
-            >
-              {canManageRequests
-                ? (isFil ? 'Arkitektura' : 'Architecture')
-                : (isFil ? 'Arkitektura at Agile (Siklo 1)' : 'Agile & TAM Architecture')}
-            </button>
-            {user && (
-                <button
-                  onClick={() => onNavigate('evaluation')}
-                  className={`transition-colors whitespace-nowrap hover:text-amber-300 ${
-                    activeSection === 'evaluation' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
-                  }`}
-                >
-                  TAM Survey
-                </button>
-            )}
-            {canManageRequests && (
-              <button
-                onClick={() => onNavigate('admin-requests')}
-                className={`transition-colors whitespace-nowrap hover:text-amber-300 ${
-                  activeSection === 'admin-requests' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
-                }`}
-              >
-                {isFil ? 'Pamamahala' : 'Manage'}
-              </button>
-            )}
-          </nav>
-        )}
-        {isAdmin && (
-          <nav className="hidden xl:flex items-center gap-4 text-[13px] font-medium">
-            <button
-              onClick={() => onNavigate('admin-requests')}
-              className={`transition-colors whitespace-nowrap hover:text-amber-300 ${
-                activeSection === 'admin-requests' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
-              }`}
-            >
-              {isFil ? 'Pamamahala' : 'Manage'}
-            </button>
-            <button
-              onClick={() => onNavigate('evaluation')}
-              className={`transition-colors whitespace-nowrap hover:text-amber-300 ${
-                activeSection === 'evaluation' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
-              }`}
-            >
-              TAM Survey
-            </button>
-          </nav>
-        )}
 
         {/* Zone 3: Language Toggle & User Auth Action */}
         <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
@@ -288,14 +232,43 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Mobile / Tablet Subnav Strip */}
+      {/* Desktop Floating Side Navigation */}
       {visibleSubnavItems.length > 0 && (
-        <nav className={`xl:hidden ${canManageRequests ? 'grid grid-cols-2 sm:grid-cols-5' : 'flex'} items-stretch bg-emerald-950/95 border-t border-emerald-800 text-[11px] sm:text-xs py-1.5 px-2`}>
+        <nav
+          aria-label={isFil ? 'Pangunahing nabigasyon' : 'Main navigation'}
+          className="hidden md:flex fixed right-4 top-1/2 z-40 -translate-y-1/2 flex-col items-end gap-3"
+        >
           {visibleSubnavItems.map((item) => (
             <button
+              type="button"
               key={item.id}
               onClick={item.onClick}
-              className={`${canManageRequests ? 'min-w-0 px-2 py-2 text-center' : 'flex-1 min-w-0 px-1.5 py-1 truncate'} rounded ${
+              aria-label={item.label}
+              aria-current={item.active ? 'page' : undefined}
+              className={`group relative z-0 flex h-14 w-14 cursor-pointer flex-row-reverse items-center justify-start overflow-hidden rounded-full bg-emerald-950 px-0 text-white shadow-lg transition-[width,background-color] duration-200 hover:z-10 hover:w-60 hover:bg-emerald-900 focus-visible:z-10 focus-visible:w-60 focus-visible:bg-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-50 ${
+                item.active ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-50' : ''
+              }`}
+            >
+              <span className="relative z-10 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-emerald-950 group-hover:bg-emerald-900">
+                {React.createElement(navIcons[item.id] ?? FileText, { className: 'h-5 w-5' })}
+              </span>
+              <span className="max-w-0 overflow-hidden whitespace-nowrap text-right text-lg font-bold opacity-0 transition-[max-width,opacity] duration-200 group-hover:mr-1 group-hover:max-w-44 group-hover:opacity-100 group-focus-visible:mr-1 group-focus-visible:max-w-44 group-focus-visible:opacity-100">
+                {item.label}
+              </span>
+            </button>
+          ))}
+        </nav>
+      )}
+
+      {/* Mobile / Tablet Subnav Strip */}
+      {visibleSubnavItems.length > 0 && (
+        <nav aria-label={isFil ? 'Pangunahing nabigasyon' : 'Main navigation'} className={`md:hidden ${canManageRequests ? 'grid grid-cols-2 sm:grid-cols-5' : 'flex'} items-stretch bg-emerald-950/95 border-t border-emerald-800 text-[11px] sm:text-xs py-1.5 px-2`}>
+          {visibleSubnavItems.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              onClick={item.onClick}
+              className={`cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-300 ${canManageRequests ? 'min-w-0 px-2 py-2 text-center' : 'flex-1 min-w-0 px-1.5 py-1 truncate'} rounded ${
                 item.accent
                   ? 'text-amber-300 font-semibold bg-emerald-900/60'
                   : item.active
