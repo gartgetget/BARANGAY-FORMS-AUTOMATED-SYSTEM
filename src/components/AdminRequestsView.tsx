@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AdminRequestItem, Language } from '../types.ts';
-import { deleteRequests, fetchAllRequests, fetchRequestDetails, updateRequestStatus } from '../api.ts';
+import { deleteRequests, fetchAllRequests, fetchRequestDetails, fetchUploadPreview, updateRequestStatus } from '../api.ts';
 import {
   MonitorPlay,
   Search,
@@ -461,6 +461,9 @@ interface AdminHandleModalProps {
 const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, onClose, onUpdated }) => {
   const isFil = language === 'fil';
   const [details, setDetails] = useState<any | null>(null);
+  const [preview, setPreview] = useState<{ fileName: string; fileType: string; url: string } | null>(null);
+  const [previewLoadingId, setPreviewLoadingId] = useState<number | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(true);
   const [nextStatus, setNextStatus] = useState<string>(request.status);
   const [remarks, setRemarks] = useState(request.staff_remarks || '');
@@ -471,6 +474,12 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
   const [error, setError] = useState<string | null>(null);
 
   const isFinalized = request.status === 'Released' || request.status === 'Rejected';
+
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview.url);
+    };
+  }, [preview]);
 
   useEffect(() => {
     let cancelled = false;
@@ -486,6 +495,28 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
     })();
     return () => { cancelled = true; };
   }, [request.id]);
+
+  const handleUploadPreview = async (upload: { id?: number; file_name: string; file_type?: string }) => {
+    if (!upload.id) {
+      setPreviewError(isFil ? 'Hindi available ang preview para sa file na ito.' : 'Preview is unavailable for this file.');
+      return;
+    }
+
+    setPreviewError(null);
+    setPreviewLoadingId(upload.id);
+    try {
+      const file = await fetchUploadPreview(upload.id);
+      setPreview({
+        fileName: upload.file_name,
+        fileType: upload.file_type || file.type,
+        url: URL.createObjectURL(file),
+      });
+    } catch (err: any) {
+      setPreviewError(err.message || (isFil ? 'Hindi mabuksan ang file.' : 'Unable to open the file.'));
+    } finally {
+      setPreviewLoadingId(null);
+    }
+  };
 
   const handleSave = async () => {
     setError(null);
@@ -519,6 +550,7 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
   };
 
   return (
+    <>
     <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
       <div className="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-8 shadow-2xl border border-slate-200 relative my-6 sm:my-8 max-h-[93vh] sm:max-h-[92vh] overflow-y-auto flex flex-col justify-between">
         <button
@@ -623,21 +655,16 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
                           : (isFil ? 'Naghihintay ng beripikasyon' : 'ID verification pending')}
                       </div>
                     )}
-                    {String(u.file_type || '').startsWith('image/') ? (
-                      <a href={u.file_url} target="_blank" rel="noreferrer">
-                        <img src={u.file_url} alt={u.file_name} className="w-full h-28 object-cover" />
-                      </a>
-                    ) : (
-                      <a
-                        href={u.file_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="h-28 flex flex-col items-center justify-center gap-1.5 text-slate-500 hover:text-emerald-700"
-                      >
-                        <FileText className="w-7 h-7" />
-                        <span className="text-[10px] font-bold">{isFil ? 'Tingnan ang PDF' : 'View PDF'}</span>
-                      </a>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleUploadPreview(u)}
+                      disabled={previewLoadingId === u.id}
+                      className="flex h-28 w-full flex-col items-center justify-center gap-1.5 text-slate-500 hover:text-emerald-700 disabled:cursor-wait"
+                      title={isFil ? 'I-click para tingnan ang file' : 'Click to preview file'}
+                    >
+                      {previewLoadingId === u.id ? <Loader2 className="w-7 h-7 animate-spin" /> : <FileText className="w-7 h-7" />}
+                      <span className="text-[10px] font-bold">{isFil ? 'I-click para tingnan' : 'Click to preview'}</span>
+                    </button>
                     <div className="px-2 py-1.5 text-[10px] text-slate-600 bg-white border-t border-slate-100">
                       <div className="font-bold truncate">{u.file_name}</div>
                       <div className="text-slate-400">{((u.file_size || 0) / 1024).toFixed(0)} KB</div>
@@ -645,6 +672,9 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
                   </div>
                 ))}
               </div>
+            )}
+            {previewError && (
+              <p role="alert" className="mt-2 text-xs text-red-700">{previewError}</p>
             )}
           </div>
 
@@ -812,5 +842,30 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
         </div>
       </div>
     </div>
+    {preview && (
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label={preview.fileName}>
+        <div className="flex h-full max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+            <h3 className="truncate text-sm font-bold text-slate-800">{preview.fileName}</h3>
+            <button
+              type="button"
+              onClick={() => setPreview(null)}
+              className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              aria-label={isFil ? 'Isara ang preview' : 'Close preview'}
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 bg-slate-100">
+            {preview.fileType.startsWith('image/') ? (
+              <img src={preview.url} alt={preview.fileName} className="h-full w-full object-contain" />
+            ) : (
+              <iframe src={preview.url} title={preview.fileName} className="h-full w-full border-0" />
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 };

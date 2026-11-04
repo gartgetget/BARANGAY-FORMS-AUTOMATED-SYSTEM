@@ -197,6 +197,28 @@ export async function fetchRequestDetails(requestId: number): Promise<any> {
   return data.request;
 }
 
+export async function fetchUploadPreview(uploadId: number): Promise<Blob> {
+  const token = getStoredToken();
+  const response = await fetch(`/api/uploads/${uploadId}/preview`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (!response.ok) {
+    let message = 'Unable to load the uploaded document preview.';
+    try {
+      const data: unknown = await response.json();
+      if (typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string') {
+        message = data.error;
+      }
+    } catch {
+      // Keep the explicit preview error when the server response is not JSON.
+    }
+    throw new Error(message);
+  }
+
+  return response.blob();
+}
+
 export async function updateRequestStatus(
   requestId: number,
   status: string,

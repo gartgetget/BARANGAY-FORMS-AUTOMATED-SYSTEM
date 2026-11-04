@@ -677,7 +677,10 @@ async function createApp() {
           resident_email: resident?.email,
           resident_contact: record.notification_contact || resident?.contact_number,
           resident_purok: record.requester_address || resident?.address_purok,
-          uploads: toAppList(uploads),
+          uploads: toAppList(uploads).map(upload => {
+            const { file_url: _fileUrl, ...metadata } = upload;
+            return metadata;
+          }),
           authorized_pickup: pickup ? toApp(pickup) : null,
           history,
         }
@@ -687,6 +690,34 @@ async function createApp() {
         return res.status(400).json({ error: err.message });
       }
       return res.status(500).json({ error: 'Failed to retrieve request details: ' + err.message });
+    }
+  });
+
+  app.get('/api/uploads/:id/preview', authenticateToken, requireStaffOrAdmin, async (req: Request, res: Response) => {
+    try {
+      const upload = await col(COLLECTIONS.uploads).findOne({ _id: toObjectIdValue(req.params.id) });
+      if (!upload) {
+        return res.status(404).json({ error: 'Uploaded document not found.' });
+      }
+
+      const fileType = String(upload.file_type || '');
+      const dataPrefix = `data:${fileType};base64,`;
+      if (!ALLOWED_UPLOAD_TYPES.has(fileType) || typeof upload.file_url !== 'string' || !upload.file_url.startsWith(dataPrefix)) {
+        return res.status(500).json({ error: 'The uploaded document is not available for preview.' });
+      }
+
+      const fileName = path.basename(String(upload.file_name || 'document'));
+      const fileContents = Buffer.from(upload.file_url.slice(dataPrefix.length), 'base64');
+      res.setHeader('Content-Type', fileType);
+      res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.send(fileContents);
+    } catch (err: any) {
+      if ((err as any).status === 400) {
+        return res.status(400).json({ error: err.message });
+      }
+      return res.status(500).json({ error: 'Failed to load uploaded document preview: ' + err.message });
     }
   });
 
