@@ -1,4 +1,13 @@
-import { User, DocumentItem, Requirement, AdminRequestItem, SystemOverview } from './types.ts';
+import {
+  User,
+  DocumentItem,
+  Requirement,
+  AdminRequestItem,
+  RequestItem,
+  SystemOverview,
+  TamEvaluationSubmission,
+  TamEvaluationSummary,
+} from './types.ts';
 
 const TOKEN_KEY = 'kaong_auth_token';
 
@@ -127,6 +136,13 @@ export async function fetchSystemOverview(): Promise<SystemOverview> {
 export async function submitRequest(payload: {
   document_id: number;
   purpose: string;
+  contact_number: string;
+  requester: {
+    full_name: string;
+    address_purok: string;
+    birthdate?: string;
+    civil_status?: string;
+  };
   specific_details?: string;
   authorized_pickup?: {
     authorized_name: string;
@@ -137,25 +153,26 @@ export async function submitRequest(payload: {
   };
   uploads?: Array<{
     requirement_id?: number;
+    upload_type?: 'requirement' | 'valid_id' | 'payment_proof' | 'other';
     file_name: string;
     file_url: string;
     file_type?: string;
     file_size?: number;
   }>;
-}): Promise<{ message: string; request: any }> {
-  return await request<{ message: string; request: any }>('/api/requests', {
+}): Promise<{ message: string; request: RequestItem }> {
+  return await request<{ message: string; request: RequestItem }>('/api/requests', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
 }
 
-export async function fetchMyRequests(): Promise<any[]> {
-  const data = await request<{ requests: any[] }>('/api/requests/my');
+export async function fetchMyRequests(): Promise<RequestItem[]> {
+  const data = await request<{ requests: RequestItem[] }>('/api/requests/my');
   return data.requests;
 }
 
-export async function trackRequest(trackingNumber: string): Promise<any> {
-  const data = await request<{ request: any }>(`/api/requests/track/${encodeURIComponent(trackingNumber)}`);
+export async function trackRequest(trackingNumber: string): Promise<RequestItem> {
+  const data = await request<{ request: RequestItem }>(`/api/requests/track/${encodeURIComponent(trackingNumber)}`);
   return data.request;
 }
 
@@ -184,11 +201,36 @@ export async function updateRequestStatus(
   requestId: number,
   status: string,
   remarks?: string,
-  paymentVerified?: boolean
-): Promise<any> {
-  const data = await request<{ message: string; request: any }>(`/api/requests/${requestId}/status`, {
+  paymentVerified?: boolean,
+  idVerified?: boolean,
+  idVerificationRemarks?: string
+): Promise<{ request: RequestItem; message: string; sms_notification?: { status: 'sent' | 'mocked' | 'failed' | 'skipped'; error?: string } }> {
+  const data = await request<{ message: string; request: RequestItem; sms_notification?: { status: 'sent' | 'mocked' | 'failed' | 'skipped'; error?: string } }>(`/api/requests/${requestId}/status`, {
     method: 'PUT',
-    body: JSON.stringify({ status, remarks, payment_verified: paymentVerified }),
+    body: JSON.stringify({
+      status,
+      remarks,
+      payment_verified: paymentVerified,
+      id_verified: idVerified,
+      id_verification_remarks: idVerificationRemarks,
+    }),
   });
-  return data.request;
+  return data;
+}
+
+export async function submitTamEvaluation(
+  answers: TamEvaluationSubmission
+): Promise<{ message: string }> {
+  return request<{ message: string }>('/api/evaluations', {
+    method: 'POST',
+    body: JSON.stringify(answers),
+  });
+}
+
+export async function fetchTamEvaluationSummary(): Promise<TamEvaluationSummary> {
+  return request<TamEvaluationSummary>('/api/evaluations/summary');
+}
+
+export async function fetchMyTamEvaluation(): Promise<{ submitted: boolean; submitted_at: string | null }> {
+  return request<{ submitted: boolean; submitted_at: string | null }>('/api/evaluations/mine');
 }

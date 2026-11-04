@@ -43,7 +43,10 @@ export async function connectDb(uri: string | undefined = MONGODB_URI, dbName: s
       // Unique indexes mirroring former SQLite constraints
       await collOf(connectedDatabase, COLLECTIONS.users).createIndex({ email: 1 }, { unique: true });
       await collOf(connectedDatabase, COLLECTIONS.requests).createIndex({ tracking_number: 1 }, { unique: true });
+      await collOf(connectedDatabase, COLLECTIONS.requests).createIndex({ queue_number: 1 });
       await collOf(connectedDatabase, COLLECTIONS.documents).createIndex({ code: 1 }, { unique: true });
+      await collOf(connectedDatabase, COLLECTIONS.evaluations).createIndex({ user_id: 1 }, { unique: true });
+      await collOf(connectedDatabase, COLLECTIONS.smsLogs).createIndex({ request_id: 1, created_at: -1 });
 
       await seedIfEmpty(connectedDatabase);
 

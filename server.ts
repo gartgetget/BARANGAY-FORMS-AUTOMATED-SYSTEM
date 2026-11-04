@@ -14,6 +14,7 @@ import {
   toAppList,
   COLLECTIONS,
 } from './server/db.ts';
+import { createSmsProvider } from './server/sms.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -44,6 +45,37 @@ declare global {
 }
 
 const ALLOWED_STATUSES = ['Submitted', 'Under Review', 'Needs Correction', 'Approved', 'Ready for Pickup', 'Released', 'Rejected'];
+const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+  Submitted: ['Under Review'],
+  'Under Review': ['Needs Correction', 'Approved', 'Rejected'],
+  'Needs Correction': ['Under Review'],
+  Approved: ['Ready for Pickup'],
+  'Ready for Pickup': ['Released'],
+  Released: [],
+  Rejected: [],
+};
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const ALLOWED_UPLOAD_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+
+function getLikertInterpretation(mean: number): string {
+  if (mean >= 4.21) return 'Strongly Agree';
+  if (mean >= 3.41) return 'Agree';
+  if (mean >= 2.61) return 'Neutral';
+  if (mean >= 1.81) return 'Disagree';
+  return 'Strongly Disagree';
+}
+
+function isValidUpload(file: Record<string, unknown>): boolean {
+  if (typeof file.file_name !== 'string' || !file.file_name.trim()) return false;
+  if (typeof file.file_type !== 'string' || !ALLOWED_UPLOAD_TYPES.has(file.file_type)) return false;
+  if (typeof file.file_url !== 'string' || !file.file_url.startsWith(`data:${file.file_type};base64,`)) return false;
+  const contents = file.file_url.slice(`data:${file.file_type};base64,`.length);
+  if (!contents || !/^[A-Za-z0-9+/]*={0,2}$/.test(contents)) return false;
+  const actualSize = Buffer.from(contents, 'base64').byteLength;
+  const declaredSize = Number(file.file_size);
+  return actualSize > 0 && actualSize <= MAX_UPLOAD_BYTES &&
+    Number.isFinite(declaredSize) && declaredSize === actualSize;
+}
 
 const toObjectIdValue = (value: string | number): number => {
   const n = typeof value === 'number' ? value : parseInt(String(value), 10);
@@ -359,13 +391,25 @@ async function createApp() {
       const {
         document_id,
         purpose,
+        contact_number,
+        requester,
         specific_details,
         authorized_pickup,
         uploads
       } = req.body;
+      const notificationContact = typeof contact_number === 'string' ? contact_number.trim() : '';
 
-      if (!document_id || !purpose) {
-        return res.status(400).json({ error: 'Document selection and purpose are required.' });
+      if (!document_id || !purpose || !/^[+0-9()\-\s]{7,20}$/.test(notificationContact)) {
+        return res.status(400).json({ error: 'Document selection, purpose, and SMS contact number are required.' });
+      }
+      if (
+        !requester ||
+        typeof requester.full_name !== 'string' ||
+        !requester.full_name.trim() ||
+        typeof requester.address_purok !== 'string' ||
+        !requester.address_purok.trim()
+      ) {
+        return res.status(400).json({ error: 'Requester full name and Purok address are required.' });
       }
 
       const document = await col(COLLECTIONS.documents).findOne({ _id: toObjectIdValue(document_id), is_active: 1 });
@@ -373,14 +417,53 @@ async function createApp() {
         return res.status(404).json({ error: 'Selected document does not exist or is inactive.' });
       }
 
-      // Generate sequential Queue Number and Tracking Number
-      const totalRequests = await col(COLLECTIONS.requests).countDocuments();
-      const queueNumber = totalRequests + 1;
+      if (!Array.isArray(uploads) || !uploads.every(
+        (file: unknown) => typeof file === 'object' && file !== null && isValidUpload(file as Record<string, unknown>)
+      )) {
+        return res.status(400).json({ error: 'Every upload must be a JPEG, PNG, WebP, or PDF file no larger than 5 MB.' });
+      }
+      const totalUploadBytes = uploads.reduce(
+        (total: number, file: Record<string, unknown>) => total + Number(file.file_size),
+        0
+      );
+      if (totalUploadBytes > 7 * 1024 * 1024) {
+        return res.status(413).json({ error: 'The combined upload size must be no more than 7 MB per request.' });
+      }
+
+      const validIdUpload = uploads.find((file: Record<string, unknown>) => file.upload_type === 'valid_id');
+      if (!validIdUpload) {
+        return res.status(400).json({ error: 'A clear photo or scan of a valid ID is required.' });
+      }
+
+      const requirements = await col(COLLECTIONS.requirements)
+        .find({ document_id: document._id })
+        .toArray();
+      const requirementsById = new Map(requirements.map((requirement) => [requirement._id, requirement]));
+      const uploadedRequirementIds = new Set(
+        uploads
+          .filter((file: Record<string, unknown>) => file.upload_type === 'requirement' && file.requirement_id)
+          .map((file: Record<string, unknown>) => toObjectIdValue(file.requirement_id as number))
+      );
+      const invalidRequirementUpload = uploads.some((file: Record<string, unknown>) => {
+        if (file.upload_type !== 'requirement') return false;
+        if (!file.requirement_id) return true;
+        return !requirementsById.has(toObjectIdValue(file.requirement_id as number));
+      });
+      if (invalidRequirementUpload) {
+        return res.status(400).json({ error: 'An uploaded requirement does not belong to the selected document.' });
+      }
+      const missingRequirement = requirements.find(
+        (requirement) => requirement.is_mandatory === 1 && !uploadedRequirementIds.has(requirement._id)
+      );
+      if (missingRequirement) {
+        return res.status(400).json({ error: `Upload the required document: ${missingRequirement.title}.` });
+      }
+
+      const requestId = await getNextId(getDb(), COLLECTIONS.requests);
+      const queueNumber = requestId;
       const padNum = String(queueNumber).padStart(4, '0');
       const trackingNumber = `KNG-${new Date().getFullYear()}-${padNum}`;
       const now = new Date();
-
-      const requestId = await getNextId(getDb(), COLLECTIONS.requests);
 
       // Insert Request
       await col(COLLECTIONS.requests).insertOne({
@@ -389,10 +472,17 @@ async function createApp() {
         user_id: userId,
         document_id: document._id,
         purpose: String(purpose).trim(),
+        requester_name: requester.full_name.trim(),
+        requester_address: requester.address_purok.trim(),
+        requester_birthdate: typeof requester.birthdate === 'string' ? requester.birthdate : null,
+        requester_civil_status: typeof requester.civil_status === 'string' ? requester.civil_status : null,
+        notification_contact: notificationContact,
         specific_details: specific_details ? String(specific_details).trim() : null,
         status: 'Submitted',
         staff_remarks: null,
         payment_verified: false,
+        id_verified: false,
+        id_verification_remarks: null,
         document_generated: false,
         queue_number: queueNumber,
         created_at: now,
@@ -433,6 +523,7 @@ async function createApp() {
               _id: await getNextId(getDb(), COLLECTIONS.uploads),
               request_id: requestId,
               requirement_id: file.requirement_id ? toObjectIdValue(file.requirement_id) : null,
+              upload_type: file.upload_type || 'other',
               file_name: String(file.file_name),
               file_url: String(file.file_url),
               file_type: file.file_type || 'image/jpeg',
@@ -535,10 +626,10 @@ async function createApp() {
           document_tagalog_name: document?.tagalog_name,
           processing_fee: document?.processing_fee,
           processing_days: document?.processing_days,
-          resident_name: resident?.full_name,
+          resident_name: r.requester_name || resident?.full_name,
           resident_email: resident?.email,
-          resident_contact: resident?.contact_number,
-          resident_purok: resident?.address_purok,
+          resident_contact: r.notification_contact || resident?.contact_number,
+          resident_purok: r.requester_address || resident?.address_purok,
           upload_count: uploadCount,
           has_pickup: hasPickup,
         });
@@ -582,10 +673,10 @@ async function createApp() {
           document_tagalog_name: document?.tagalog_name,
           processing_fee: document?.processing_fee,
           processing_days: document?.processing_days,
-          resident_name: resident?.full_name,
+          resident_name: record.requester_name || resident?.full_name,
           resident_email: resident?.email,
-          resident_contact: resident?.contact_number,
-          resident_purok: resident?.address_purok,
+          resident_contact: record.notification_contact || resident?.contact_number,
+          resident_purok: record.requester_address || resident?.address_purok,
           uploads: toAppList(uploads),
           authorized_pickup: pickup ? toApp(pickup) : null,
           history,
@@ -603,6 +694,7 @@ async function createApp() {
     await col(COLLECTIONS.uploads).deleteMany({ request_id: requestId });
     await col(COLLECTIONS.authorizedPickups).deleteMany({ request_id: requestId });
     await col(COLLECTIONS.statusHistory).deleteMany({ request_id: requestId });
+    await col(COLLECTIONS.smsLogs).deleteMany({ request_id: requestId });
     await col(COLLECTIONS.requests).deleteOne({ _id: requestId });
   };
 
@@ -668,14 +760,17 @@ async function createApp() {
   // Staff/Admin: Handle a request (update status + remarks)
   app.put('/api/requests/:id/status', authenticateToken, requireStaffOrAdmin, async (req: Request, res: Response) => {
     try {
-      const { status, remarks, payment_verified } = req.body;
+      const { status, remarks, payment_verified, id_verified, id_verification_remarks } = req.body;
 
       if (!status || !ALLOWED_STATUSES.includes(status)) {
         return res.status(400).json({ error: `Invalid status. Must be one of: ${ALLOWED_STATUSES.join(', ')}.` });
       }
 
-      if ((status === 'Needs Correction' || status === 'Rejected') && !remarks || !String(remarks || '').trim()) {
+      if ((status === 'Needs Correction' || status === 'Rejected') && !String(remarks || '').trim()) {
         return res.status(400).json({ error: 'Staff remarks are required when marking a request as Needs Correction or Rejected.' });
+      }
+      if (id_verified !== undefined && typeof id_verified !== 'boolean') {
+        return res.status(400).json({ error: 'ID verification must be true or false.' });
       }
 
       const existing = await col(COLLECTIONS.requests).findOne({ _id: toObjectIdValue(req.params.id) });
@@ -683,37 +778,125 @@ async function createApp() {
         return res.status(404).json({ error: 'Document request not found.' });
       }
 
-      if (existing.status === 'Released' || existing.status === 'Rejected') {
+      const statusChanged = status !== existing.status;
+      if (statusChanged && (existing.status === 'Released' || existing.status === 'Rejected')) {
         return res.status(409).json({ error: `This request is already finalized (${existing.status}) and can no longer be changed.` });
       }
+      if (statusChanged && !ALLOWED_TRANSITIONS[existing.status]?.includes(status)) {
+        return res.status(409).json({ error: `Request status cannot move from "${existing.status}" to "${status}".` });
+      }
 
-      const normalizedPaymentVerified = Boolean(payment_verified);
+      const normalizedIdVerified = id_verified === undefined ? Boolean(existing.id_verified) : id_verified;
+      const newlyVerified = id_verified === true && !existing.id_verified;
+      if (id_verified === true && !existing.id_verified) {
+        const uploadCount = await col(COLLECTIONS.uploads).countDocuments({ request_id: existing._id });
+        if (uploadCount === 0) {
+          return res.status(409).json({ error: 'A valid ID upload is required before staff can verify the resident.' });
+        }
+      }
+      if (['Approved', 'Ready for Pickup', 'Released'].includes(status) && !normalizedIdVerified) {
+        return res.status(409).json({ error: 'Verify the resident valid ID before approving this request.' });
+      }
+      const normalizedPaymentVerified = payment_verified === undefined
+        ? Boolean(existing.payment_verified)
+        : Boolean(payment_verified);
+      const document = await col(COLLECTIONS.documents).findOne({ _id: existing.document_id });
+      if (status === 'Ready for Pickup' && Number(document?.processing_fee || 0) > 0 && !normalizedPaymentVerified) {
+        return res.status(409).json({ error: 'Verify the processing fee before marking a paid request ready for pickup.' });
+      }
+
+      const now = new Date();
       await col(COLLECTIONS.requests).updateOne(
         { _id: existing._id },
         {
           $set: {
             status,
-            staff_remarks: remarks ? String(remarks).trim() : null,
+            staff_remarks: remarks === undefined ? existing.staff_remarks : String(remarks).trim() || null,
             payment_verified: normalizedPaymentVerified,
-            updated_at: new Date(),
+            id_verified: normalizedIdVerified,
+            id_verification_remarks: id_verification_remarks === undefined
+              ? existing.id_verification_remarks || null
+              : String(id_verification_remarks).trim() || null,
+            id_verified_by_user_id: newlyVerified
+              ? req.user!.id
+              : id_verified === false ? null : existing.id_verified_by_user_id || null,
+            id_verified_at: newlyVerified
+              ? now
+              : id_verified === false ? null : existing.id_verified_at || null,
+            updated_at: now,
           }
         }
       );
 
-      await col(COLLECTIONS.statusHistory).insertOne({
-        _id: await getNextId(getDb(), COLLECTIONS.statusHistory),
-        request_id: existing._id,
-        changed_by_user_id: req.user!.id,
-        previous_status: existing.status,
-        new_status: status,
-        remarks: remarks ? String(remarks).trim() : null,
-        created_at: new Date(),
-      });
+      if (statusChanged) {
+        await col(COLLECTIONS.statusHistory).insertOne({
+          _id: await getNextId(getDb(), COLLECTIONS.statusHistory),
+          request_id: existing._id,
+          changed_by_user_id: req.user!.id,
+          previous_status: existing.status,
+          new_status: status,
+          remarks: remarks ? String(remarks).trim() : null,
+          created_at: now,
+        });
+      }
+
+      let smsNotification: { status: 'sent' | 'mocked' | 'failed' | 'skipped'; error?: string } | undefined;
+      if (statusChanged && status === 'Ready for Pickup') {
+        const resident = await col(COLLECTIONS.users).findOne({ _id: existing.user_id });
+        const recipient = String(existing.notification_contact || resident?.contact_number || '').trim();
+        const providerName = process.env.SMS_PROVIDER || 'mock';
+        let smsStatus: 'sent' | 'mocked' | 'failed' | 'skipped' = 'skipped';
+        let smsError: string | undefined;
+        if (recipient) {
+          try {
+            const provider = createSmsProvider();
+            const result = await provider.send({
+              to: recipient,
+              message: `Barangay Kaong: Your ${document?.name || 'document'} request (${existing.tracking_number}) is ready for pickup. Please bring your valid ID.`,
+            });
+            smsStatus = provider.name === 'mock' ? 'mocked' : 'sent';
+            await col(COLLECTIONS.smsLogs).insertOne({
+              _id: await getNextId(getDb(), COLLECTIONS.smsLogs),
+              request_id: existing._id,
+              provider: provider.name,
+              recipient_last4: recipient.slice(-4),
+              provider_message_id: result.providerMessageId || null,
+              status: smsStatus,
+              created_at: now,
+            });
+          } catch (error) {
+            smsStatus = 'failed';
+            smsError = error instanceof Error ? error.message : 'SMS delivery failed.';
+            console.error('[Barangay Kaong System] Pickup SMS delivery failed:', smsError);
+            await col(COLLECTIONS.smsLogs).insertOne({
+              _id: await getNextId(getDb(), COLLECTIONS.smsLogs),
+              request_id: existing._id,
+              provider: providerName,
+              recipient_last4: recipient.slice(-4),
+              status: smsStatus,
+              error: smsError,
+              created_at: now,
+            });
+          }
+        } else {
+          smsError = 'Resident contact number is not available.';
+          await col(COLLECTIONS.smsLogs).insertOne({
+            _id: await getNextId(getDb(), COLLECTIONS.smsLogs),
+            request_id: existing._id,
+            provider: providerName,
+            status: smsStatus,
+            error: smsError,
+            created_at: now,
+          });
+        }
+        smsNotification = { status: smsStatus, ...(smsError ? { error: smsError } : {}) };
+      }
 
       const updated = await col(COLLECTIONS.requests).findOne({ _id: existing._id });
       return res.json({
         message: `Request ${existing.tracking_number} marked as "${status}".`,
-        request: toApp(updated)
+        request: toApp(updated),
+        ...(smsNotification ? { sms_notification: smsNotification } : {}),
       });
     } catch (err: any) {
       if ((err as any).status === 400) {
@@ -745,7 +928,19 @@ async function createApp() {
 
       return res.json({
         request: {
-          ...toApp(requestItem),
+          ...toApp({
+            _id: requestItem._id,
+            tracking_number: requestItem.tracking_number,
+            status: requestItem.status,
+            queue_number: requestItem.queue_number,
+            purpose: requestItem.purpose,
+            specific_details: requestItem.specific_details,
+            staff_remarks: requestItem.staff_remarks,
+            payment_verified: requestItem.payment_verified,
+            id_verified: requestItem.id_verified,
+            created_at: requestItem.created_at,
+            updated_at: requestItem.updated_at,
+          }),
           document_name: document?.name,
           document_tagalog_name: document?.tagalog_name,
           processing_fee: document?.processing_fee,
@@ -761,6 +956,108 @@ async function createApp() {
     }
   });
 
+  app.get('/api/evaluations/mine', authenticateToken, async (req: Request, res: Response) => {
+    if (req.user!.role !== 'resident') {
+      return res.status(403).json({ error: 'The TAM survey is available to resident accounts only.' });
+    }
+
+    try {
+      const evaluation = await col(COLLECTIONS.evaluations).findOne(
+        { user_id: req.user!.id },
+        { projection: { submitted_at: 1 } }
+      );
+      return res.json({
+        submitted: Boolean(evaluation),
+        submitted_at: evaluation?.submitted_at || null,
+      });
+    } catch (err) {
+      console.error('[Barangay Kaong System] Failed to load resident evaluation:', err);
+      return res.status(500).json({ error: 'Failed to load your TAM survey status.' });
+    }
+  });
+
+  app.post('/api/evaluations', authenticateToken, async (req: Request, res: Response) => {
+    if (req.user!.role !== 'resident') {
+      return res.status(403).json({ error: 'The TAM survey is available to resident accounts only.' });
+    }
+
+    try {
+      if (!req.body || typeof req.body !== 'object') {
+        return res.status(400).json({ error: 'Answer each of the six TAM questions with a rating from 1 to 5.' });
+      }
+      const answers = req.body as Record<string, unknown>;
+      const constructs = ['perceived_usefulness', 'perceived_ease_of_use', 'behavioral_intention'];
+      const valid = constructs.every((construct) => {
+        const values = answers[construct];
+        return Array.isArray(values) && values.length === 2 &&
+          values.every((value) => Number.isInteger(value) && value >= 1 && value <= 5);
+      });
+      if (!valid) {
+        return res.status(400).json({ error: 'Answer each of the six TAM questions with a rating from 1 to 5.' });
+      }
+
+      const existing = await col(COLLECTIONS.evaluations).findOne({ user_id: req.user!.id });
+      if (existing) {
+        return res.status(409).json({ error: 'You have already submitted the TAM survey.' });
+      }
+
+      await col(COLLECTIONS.evaluations).insertOne({
+        _id: await getNextId(getDb(), COLLECTIONS.evaluations),
+        user_id: req.user!.id,
+        answers,
+        submitted_at: new Date(),
+      });
+      return res.status(201).json({ message: 'Thank you for completing the TAM survey.' });
+    } catch (err: any) {
+      if (err.code === 11000) {
+        return res.status(409).json({ error: 'You have already submitted the TAM survey.' });
+      }
+      console.error('[Barangay Kaong System] Failed to save TAM evaluation:', err);
+      return res.status(500).json({ error: 'Failed to save your TAM survey.' });
+    }
+  });
+
+  app.get('/api/evaluations/summary', authenticateToken, requireStaffOrAdmin, async (_req: Request, res: Response) => {
+    try {
+      const evaluations = await col(COLLECTIONS.evaluations).find({}).toArray();
+      const constructSummary = (name: string) => {
+        const ratings = evaluations.flatMap((evaluation) => {
+          const values = evaluation.answers?.[name];
+          return Array.isArray(values) ? values.filter(
+            (value: unknown) => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 5
+          ) as number[] : [];
+        });
+        if (ratings.length === 0) return { mean: null, interpretation: null };
+        const mean = ratings.reduce((sum, value) => sum + value, 0) / ratings.length;
+        return {
+          mean: Number(mean.toFixed(2)),
+          interpretation: getLikertInterpretation(mean),
+        };
+      };
+      const constructs = {
+        perceived_usefulness: constructSummary('perceived_usefulness'),
+        perceived_ease_of_use: constructSummary('perceived_ease_of_use'),
+        behavioral_intention: constructSummary('behavioral_intention'),
+      };
+      const means = Object.values(constructs)
+        .map((item) => item.mean)
+        .filter((mean): mean is number => mean !== null);
+      const overallMean = means.length > 0
+        ? Number((means.reduce((sum, mean) => sum + mean, 0) / means.length).toFixed(2))
+        : null;
+
+      return res.json({
+        total_responses: evaluations.length,
+        overall_mean: overallMean,
+        overall_interpretation: overallMean === null ? null : getLikertInterpretation(overallMean),
+        constructs,
+      });
+    } catch (err) {
+      console.error('[Barangay Kaong System] Failed to calculate TAM evaluation summary:', err);
+      return res.status(500).json({ error: 'Failed to calculate the TAM survey results.' });
+    }
+  });
+
   // --- SYSTEM & RESEARCH OVERVIEW (Agile Cycle 1 Deliverables) ---
   app.get('/api/system/overview', async (_req: Request, res: Response) => {
     try {
@@ -768,6 +1065,10 @@ async function createApp() {
       const documentsCount = await col(COLLECTIONS.documents).countDocuments();
       const requirementsCount = await col(COLLECTIONS.requirements).countDocuments();
       const requestsCount = await col(COLLECTIONS.requests).countDocuments();
+      const uploadsCount = await col(COLLECTIONS.uploads).countDocuments();
+      const statusHistoryCount = await col(COLLECTIONS.statusHistory).countDocuments();
+      const authorizedPickupsCount = await col(COLLECTIONS.authorizedPickups).countDocuments();
+      const smsLogsCount = await col(COLLECTIONS.smsLogs).countDocuments();
       const evaluationsCount = await col(COLLECTIONS.evaluations).countDocuments();
 
       return res.json({
@@ -779,8 +1080,8 @@ async function createApp() {
           country: 'Philippines',
           methodology: 'Agile Software Development Life Cycle',
           theoretical_framework: 'Technology Acceptance Model (TAM - Davis, 1989)',
-          current_cycle: 'Cycle 1 (Foundational Architecture, Authentication, Database & Requirements Catalog)',
-          next_cycle: 'Cycle 2 (Online Request Submission, ID Verification & Requirements Upload)'
+          current_cycle: 'Cycles 1–4 (Complete)',
+          next_cycle: 'System Evaluation and Maintenance'
         },
         database: {
           engine: 'MongoDB (Document-oriented NoSQL Database)',
@@ -802,6 +1103,10 @@ async function createApp() {
           documents: documentsCount,
           requirements: requirementsCount,
           requests: requestsCount,
+          uploads: uploadsCount,
+          status_history: statusHistoryCount,
+          authorized_pickups: authorizedPickupsCount,
+          sms_logs: smsLogsCount,
           evaluations: evaluationsCount
         },
         office_hours: {

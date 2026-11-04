@@ -59,11 +59,18 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
   const [uploadedFiles, setUploadedFiles] = useState<Array<{
     requirement_id?: number;
     requirement_title?: string;
+    upload_type: 'requirement' | 'other';
     file_name: string;
     file_url: string;
     file_type: string;
     file_size: number;
   }>>([]);
+  const [validIdUpload, setValidIdUpload] = useState<{
+    file_name: string;
+    file_url: string;
+    file_type: string;
+    file_size: number;
+  } | null>(null);
   const [paymentProof, setPaymentProof] = useState<{
     requirement_id?: number;
     requirement_title?: string;
@@ -92,6 +99,10 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
+      if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type)) {
+        setError(isFil ? 'Uri ng file na pinapayagan lamang: JPG, PNG, WebP, o PDF.' : 'Only JPG, PNG, WebP, and PDF files are allowed.');
+        continue;
+      }
       if (file.size > 5 * 1024 * 1024) {
         setError(isFil ? 'Masyadong malaki ang file (maximum 5MB bawat file).' : 'File size too large (max 5MB per file).');
         continue;
@@ -99,12 +110,17 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
 
       const reader = new FileReader();
       reader.onload = (event) => {
-        const fileUrl = event.target?.result as string;
+        const fileUrl = event.target?.result;
+        if (typeof fileUrl !== 'string') {
+          setError(isFil ? 'Hindi mabasa ang napiling file.' : 'Unable to read the selected file.');
+          return;
+        }
         setUploadedFiles(prev => [
           ...prev,
           {
             requirement_id: reqId,
             requirement_title: reqTitle || file.name,
+            upload_type: reqId ? 'requirement' : 'other',
             file_name: file.name,
             file_url: fileUrl,
             file_type: file.type,
@@ -112,6 +128,7 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
           }
         ]);
       };
+      reader.onerror = () => setError(isFil ? 'Hindi mabasa ang napiling file.' : 'Unable to read the selected file.');
       reader.readAsDataURL(file);
     }
   };
@@ -120,11 +137,45 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
     setUploadedFiles(prev => prev.filter((_, idx) => idx !== index));
   };
 
+  const handleValidIdUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type)) {
+      setError(isFil ? 'Uri ng file na pinapayagan lamang: JPG, PNG, WebP, o PDF.' : 'Only JPG, PNG, WebP, and PDF files are allowed.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError(isFil ? 'Masyadong malaki ang file (maximum 5MB).' : 'File size too large (max 5MB).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const fileUrl = event.target?.result;
+      if (typeof fileUrl !== 'string') {
+        setError(isFil ? 'Hindi mabasa ang file ng ID.' : 'Unable to read the ID file.');
+        return;
+      }
+      setValidIdUpload({
+        file_name: file.name,
+        file_url: fileUrl,
+        file_type: file.type,
+        file_size: file.size,
+      });
+      setError(null);
+    };
+    reader.onerror = () => setError(isFil ? 'Hindi mabasa ang file ng ID.' : 'Unable to read the ID file.');
+    reader.readAsDataURL(file);
+  };
+
   const handlePaymentProofUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
     const file = files[0];
+    if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type)) {
+      setError(isFil ? 'Uri ng file na pinapayagan lamang: JPG, PNG, WebP, o PDF.' : 'Only JPG, PNG, WebP, and PDF files are allowed.');
+      return;
+    }
     if (file.size > 5 * 1024 * 1024) {
       setError(isFil ? 'Masyadong malaki ang proof of payment (maximum 5MB).' : 'Payment proof is too large (max 5MB).');
       return;
@@ -132,7 +183,11 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
 
     const reader = new FileReader();
     reader.onload = (event) => {
-      const fileUrl = event.target?.result as string;
+      const fileUrl = event.target?.result;
+      if (typeof fileUrl !== 'string') {
+        setError(isFil ? 'Hindi mabasa ang proof of payment.' : 'Unable to read the payment proof.');
+        return;
+      }
       setPaymentProof({
         requirement_title: 'Payment Proof',
         file_name: file.name,
@@ -141,6 +196,7 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
         file_size: file.size,
       });
     };
+    reader.onerror = () => setError(isFil ? 'Hindi mabasa ang proof of payment.' : 'Unable to read the payment proof.');
     reader.readAsDataURL(file);
   };
 
@@ -148,12 +204,40 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
     e.preventDefault();
     setError(null);
 
-    const finalPurpose = purposeCategory === 'Iba pa / Other Purpose' && customPurpose.trim() 
-      ? customPurpose.trim() 
-      : purposeCategory;
+    const isOtherPurpose = purposeCategory === 'Iba pa / Other Purpose';
+    const finalPurpose = isOtherPurpose ? customPurpose.trim() : purposeCategory;
 
     if (!finalPurpose) {
       setError(isFil ? 'Mangyaring ilagay ang layunin ng iyong kahilingan.' : 'Please provide the purpose of your request.');
+      return;
+    }
+
+    if (!validIdUpload) {
+      setError(isFil ? 'Mag-upload ng malinaw na kopya ng iyong balidong ID.' : 'Upload a clear copy of your valid ID.');
+      setStep(3);
+      return;
+    }
+
+    const missingRequirement = document.requirements.find((requirement) =>
+      requirement.is_mandatory && !uploadedFiles.some((file) => file.requirement_id === requirement.id)
+    );
+    if (missingRequirement) {
+      setError(isFil
+        ? `Kailangan ang dokumentong ito: ${missingRequirement.tagalog_title || missingRequirement.title}.`
+        : `This required document is missing: ${missingRequirement.title}.`);
+      setStep(3);
+      return;
+    }
+
+    const totalUploadBytes =
+      uploadedFiles.reduce((total, file) => total + file.file_size, 0) +
+      validIdUpload.file_size +
+      (paymentProof?.file_size || 0);
+    if (totalUploadBytes > 7 * 1024 * 1024) {
+      setError(isFil
+        ? 'Ang kabuuang laki ng mga upload ay dapat hindi hihigit sa 7 MB.'
+        : 'Combined upload size must not exceed 7 MB.');
+      setStep(3);
       return;
     }
 
@@ -168,6 +252,13 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
       const payload = {
         document_id: document.id,
         purpose: finalPurpose,
+        contact_number: contactNumber.trim(),
+        requester: {
+          full_name: fullName.trim(),
+          address_purok: addressPurok.trim(),
+          birthdate: birthdate || undefined,
+          civil_status: civilStatus,
+        },
         specific_details: specificDetails.trim() || undefined,
         authorized_pickup: hasAuthorizedPickup && pickupName.trim() ? {
           authorized_name: pickupName.trim(),
@@ -179,19 +270,26 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
         uploads: [
           ...uploadedFiles.map(f => ({
             requirement_id: f.requirement_id,
+            upload_type: f.upload_type,
             file_name: f.file_name,
             file_url: f.file_url,
             file_type: f.file_type,
             file_size: f.file_size,
           })),
           ...(paymentProof ? [{
-            requirement_id: undefined,
-            requirement_title: 'Payment Proof',
+            upload_type: 'payment_proof' as const,
             file_name: paymentProof.file_name,
             file_url: paymentProof.file_url,
             file_type: paymentProof.file_type,
             file_size: paymentProof.file_size,
-          }] : [])
+          }] : []),
+          {
+            upload_type: 'valid_id' as const,
+            file_name: validIdUpload.file_name,
+            file_url: validIdUpload.file_url,
+            file_type: validIdUpload.file_type,
+            file_size: validIdUpload.file_size,
+          }
         ]
       };
 
@@ -207,9 +305,16 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
   };
 
   const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedTracking(true);
-    setTimeout(() => setCopiedTracking(false), 2000);
+    if (!navigator.clipboard?.writeText) {
+      setError(isFil ? 'Hindi sinusuportahan ang pagkopya sa browser na ito.' : 'Clipboard access is unavailable in this browser.');
+      return;
+    }
+    navigator.clipboard.writeText(text)
+      .then(() => {
+        setCopiedTracking(true);
+        setTimeout(() => setCopiedTracking(false), 2000);
+      })
+      .catch(() => setError(isFil ? 'Hindi makopya ang tracking code.' : 'Unable to copy the tracking code.'));
   };
 
   return (
@@ -470,9 +575,50 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
                 </span>
                 <span>
                   {isFil 
-                    ? 'Mag-upload ng malinaw na litrato ng iyong Balidong ID at iba pang kahingian. Susuriin ito ng kawani ng barangay upang matiyak ang iyong pagkakakilanlan.' 
-                    : 'Attach clear photos of your valid ID and required documents. Staff will inspect them manually to verify your residency.'}
+                    ? 'Mag-upload ng malinaw na litrato ng iyong Balidong ID at iba pang kahingian. Hanggang 5 MB bawat file at 7 MB ang kabuuan; susuriin ito nang manu-mano ng kawani.'
+                    : 'Attach a clear photo of your valid ID and required documents. Files may be up to 5 MB each and 7 MB combined; staff will inspect them manually.'}
                 </span>
+              </div>
+
+              <div className="p-4 border-2 border-dashed border-emerald-300 bg-emerald-50/50 rounded-2xl">
+                <div className="flex items-start gap-3">
+                  <ShieldCheck className="w-6 h-6 text-emerald-700 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-slate-900">
+                      {isFil ? 'Balidong ID ng Humihiling (Kailangan)' : "Requester’s Valid ID (Required)"}
+                    </p>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      {isFil ? 'Mag-upload ng malinaw na litrato o scan. Beripikahin ito nang manu-mano ng kawani.' : 'Upload a clear photo or scan. Barangay staff will manually verify it.'}
+                    </p>
+                    {validIdUpload ? (
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-white border border-emerald-200 px-3 py-2 text-left">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                          <span className="text-xs font-semibold text-slate-800 truncate">{validIdUpload.file_name}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setValidIdUpload(null)}
+                          className="text-slate-400 hover:text-red-600 p-1 rounded"
+                          aria-label={isFil ? 'Tanggalin ang valid ID' : 'Remove valid ID'}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <label className="mt-2 inline-flex items-center gap-2 px-3 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{isFil ? 'Piliin ang Valid ID' : 'Choose Valid ID'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,application/pdf"
+                          className="hidden"
+                          onChange={handleValidIdUpload}
+                        />
+                      </label>
+                    )}
+                  </div>
+                </div>
               </div>
 
               {/* Requirement Upload Slots */}
@@ -515,7 +661,7 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
                             <span>{isFil ? 'Piliin ang File' : 'Upload File'}</span>
                             <input
                               type="file"
-                              accept="image/*,.pdf"
+                              accept="image/jpeg,image/png,image/webp,application/pdf"
                               className="hidden"
                               onChange={(e) => handleFileUpload(e, req.id, req.title)}
                             />
@@ -534,14 +680,14 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
                   {isFil ? 'Mag-upload ng Karagdagang Balidong ID o Litrato' : 'Upload Additional ID or Document Photo'}
                 </p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  JPG, PNG, o PDF hanggang 5MB
+                  JPG, PNG, WebP, o PDF hanggang 5MB bawat file
                 </p>
                 <label className="mt-2.5 inline-flex items-center gap-2 px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-bold cursor-pointer shadow-sm">
                   <Upload className="w-3.5 h-3.5" />
                   <span>{isFil ? 'Pumili sa Gallery / Mag-upload' : 'Choose File / Photo'}</span>
                   <input
                     type="file"
-                    accept="image/*,.pdf"
+                    accept="image/jpeg,image/png,image/webp,application/pdf"
                     multiple
                     className="hidden"
                     onChange={(e) => handleFileUpload(e, undefined, 'Uploaded Attachment')}
@@ -579,7 +725,7 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
                     <span>{isFil ? 'Piliin ang Screenshot / Payment Photo' : 'Choose Payment Photo'}</span>
                     <input
                       type="file"
-                      accept="image/*,.pdf"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
                       className="hidden"
                       onChange={handlePaymentProofUpload}
                     />

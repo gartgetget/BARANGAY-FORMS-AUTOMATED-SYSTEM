@@ -36,9 +36,22 @@ export const Header: React.FC<HeaderProps> = ({
   const isAdmin = user?.role === 'admin';
   const canManageRequests = user?.role === 'staff';
 
-  // Admins get no nav bar items — the app opens the Requests page directly on login
+  // Keep the admin request dashboard as the landing page while exposing survey results.
   const subnavItems: Array<SubNavItem | null> = isAdmin
-    ? []
+    ? [
+        {
+          id: 'admin-requests',
+          label: isFil ? 'Pamamahala' : 'Manage',
+          onClick: () => onNavigate('admin-requests'),
+          active: activeSection === 'admin-requests',
+        },
+        {
+          id: 'evaluation',
+          label: isFil ? 'TAM Survey' : 'TAM Survey',
+          onClick: () => onNavigate('evaluation'),
+          active: activeSection === 'evaluation',
+        },
+      ]
     : [
         {
           id: 'documents',
@@ -61,6 +74,14 @@ export const Header: React.FC<HeaderProps> = ({
               label: isFil ? 'Pamamahala' : 'Manage',
               onClick: () => onNavigate('admin-requests'),
               active: activeSection === 'admin-requests',
+            }
+          : null,
+        user
+          ? {
+              id: 'evaluation',
+              label: isFil ? 'TAM Survey' : 'TAM Survey',
+              onClick: () => onNavigate('evaluation'),
+              active: activeSection === 'evaluation',
             }
           : null,
         {
@@ -171,6 +192,16 @@ export const Header: React.FC<HeaderProps> = ({
                 ? (isFil ? 'Arkitektura' : 'Architecture')
                 : (isFil ? 'Arkitektura at Agile (Siklo 1)' : 'Agile & TAM Architecture')}
             </button>
+            {user && (
+                <button
+                  onClick={() => onNavigate('evaluation')}
+                  className={`transition-colors whitespace-nowrap hover:text-amber-300 ${
+                    activeSection === 'evaluation' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
+                  }`}
+                >
+                  TAM Survey
+                </button>
+            )}
             {canManageRequests && (
               <button
                 onClick={() => onNavigate('admin-requests')}
@@ -181,6 +212,26 @@ export const Header: React.FC<HeaderProps> = ({
                 {isFil ? 'Pamamahala' : 'Manage'}
               </button>
             )}
+          </nav>
+        )}
+        {isAdmin && (
+          <nav className="hidden xl:flex items-center gap-4 text-[13px] font-medium">
+            <button
+              onClick={() => onNavigate('admin-requests')}
+              className={`transition-colors whitespace-nowrap hover:text-amber-300 ${
+                activeSection === 'admin-requests' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
+              }`}
+            >
+              {isFil ? 'Pamamahala' : 'Manage'}
+            </button>
+            <button
+              onClick={() => onNavigate('evaluation')}
+              className={`transition-colors whitespace-nowrap hover:text-amber-300 ${
+                activeSection === 'evaluation' ? 'text-amber-400 font-semibold border-b-2 border-amber-400 pb-0.5' : 'text-emerald-100'
+              }`}
+            >
+              TAM Survey
+            </button>
           </nav>
         )}
 
@@ -239,7 +290,7 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Mobile / Tablet Subnav Strip */}
       {visibleSubnavItems.length > 0 && (
-        <nav className={`xl:hidden ${canManageRequests ? 'grid grid-cols-2 sm:grid-cols-4' : 'flex'} items-stretch bg-emerald-950/95 border-t border-emerald-800 text-[11px] sm:text-xs py-1.5 px-2`}>
+        <nav className={`xl:hidden ${canManageRequests ? 'grid grid-cols-2 sm:grid-cols-5' : 'flex'} items-stretch bg-emerald-950/95 border-t border-emerald-800 text-[11px] sm:text-xs py-1.5 px-2`}>
           {visibleSubnavItems.map((item) => (
             <button
               key={item.id}

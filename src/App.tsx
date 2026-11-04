@@ -15,6 +15,7 @@ import { MyRequestsModal } from './components/MyRequestsModal.tsx';
 import { AgileArchitectureView } from './components/AgileArchitectureView.tsx';
 import { FairnessScheduleView } from './components/FairnessScheduleView.tsx';
 import { AdminRequestsView } from './components/AdminRequestsView.tsx';
+import { TamEvaluationView } from './components/TamEvaluationView.tsx';
 import {
   ShieldCheck,
   Search,
@@ -33,7 +34,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState<'documents' | 'fairness' | 'architecture' | 'admin-requests'>('documents');
+  const [activeSection, setActiveSection] = useState<'documents' | 'fairness' | 'architecture' | 'admin-requests' | 'evaluation'>('documents');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDocForReqEdit, setSelectedDocForReqEdit] = useState<DocumentItem | null>(null);
   const [requestingDoc, setRequestingDoc] = useState<DocumentItem | null>(null);
@@ -361,6 +362,10 @@ export default function App() {
         {/* SECTION 4: STAFF/ADMIN REQUEST MANAGEMENT */}
         {activeSection === 'admin-requests' && user && user.role !== 'resident' && (
           <AdminRequestsView language={language} />
+        )}
+
+        {activeSection === 'evaluation' && user && (
+          <TamEvaluationView user={user} language={language} />
         )}
       </main>
 

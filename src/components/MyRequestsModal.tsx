@@ -29,19 +29,21 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
   const isFil = language === 'fil';
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
-  const loadRequests = async () => {
-    setLoading(true);
+  const loadRequests = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const data = await fetchMyRequests();
       setRequests(data);
       setSelectedIds(prev => prev.filter(id => data.some(req => req.id === id)));
+      setRefreshError(null);
     } catch (err) {
-      console.error(err);
+      setRefreshError(err instanceof Error ? err.message : 'Unable to refresh your requests.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -89,9 +91,10 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen) {
-      loadRequests();
-    }
+    if (!isOpen) return;
+    void loadRequests();
+    const intervalId = window.setInterval(() => void loadRequests(true), 15000);
+    return () => window.clearInterval(intervalId);
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -360,7 +363,7 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
               </h2>
             </div>
             <button
-              onClick={loadRequests}
+              onClick={() => void loadRequests()}
               className="p-2 text-slate-500 hover:text-emerald-800 hover:bg-slate-100 rounded-xl transition-colors"
               title="Refresh"
             >
@@ -378,6 +381,14 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
               className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
             />
           </div>
+          <p className="text-[11px] text-slate-500 mt-2">
+            {isFil ? 'Awtomatikong ina-update bawat 15 segundo habang bukas ang tracker.' : 'Tracking updates automatically every 15 seconds while this window is open.'}
+          </p>
+          {refreshError && (
+            <p role="alert" className="text-[11px] text-red-700 mt-1">
+              {isFil ? 'Hindi na-refresh ang mga update:' : 'Unable to refresh updates:'} {refreshError}
+            </p>
+          )}
 
           <div className="mt-4 flex items-center justify-between gap-3">
             <label className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-semibold text-slate-700 cursor-pointer">
@@ -472,6 +483,13 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
                     </button>
                   </div>
                 </div>
+                <div className="text-[10px] font-semibold">
+                  {req.id_verified ? (
+                    <span className="text-emerald-800">{isFil ? 'Balidong ID: Beripikado' : 'Valid ID: verified'}</span>
+                  ) : (
+                    <span className="text-amber-800">{isFil ? 'Balidong ID: Naghihintay ng pagsusuri' : 'Valid ID: awaiting staff review'}</span>
+                  )}
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600 bg-slate-50/70 p-3 rounded-xl">
                   <div>
@@ -500,6 +518,26 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
                     <div>
                       <span className="font-bold">{isFil ? 'Puna ng Kawani (Staff Remarks): ' : 'Staff Remarks: '}</span>
                       <span>{req.staff_remarks}</span>
+                    </div>
+                  </div>
+                )}
+
+                {req.history && req.history.length > 0 && (
+                  <div className="border-t border-slate-100 pt-2">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                      {isFil ? 'Kasaysayan ng Status' : 'Status history'}
+                    </div>
+                    <div className="space-y-1">
+                      {req.history.slice(-4).map((entry) => (
+                        <div key={entry.id} className="text-[10px] text-slate-600 flex flex-wrap items-center gap-x-1.5">
+                          <span className="font-semibold text-slate-800">
+                            {entry.previous_status
+                              ? `${STATUS_LABELS[entry.previous_status] || entry.previous_status} → ${STATUS_LABELS[entry.new_status] || entry.new_status}`
+                              : STATUS_LABELS[entry.new_status] || entry.new_status}
+                          </span>
+                          <span className="text-slate-400">{new Date(entry.created_at).toLocaleString()}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}

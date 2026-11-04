@@ -15,7 +15,8 @@ import {
   Printer,
   Loader2,
   ClipboardList,
-  Trash2
+  Trash2,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface AdminRequestsViewProps {
@@ -23,6 +24,15 @@ interface AdminRequestsViewProps {
 }
 
 const ALL_STATUSES = ['Submitted', 'Under Review', 'Needs Correction', 'Approved', 'Ready for Pickup', 'Released', 'Rejected'] as const;
+const NEXT_STATUSES: Record<string, string[]> = {
+  Submitted: ['Under Review'],
+  'Under Review': ['Needs Correction', 'Approved', 'Rejected'],
+  'Needs Correction': ['Under Review'],
+  Approved: ['Ready for Pickup'],
+  'Ready for Pickup': ['Released'],
+  Released: [],
+  Rejected: [],
+};
 
 const statusLabel = (status: string, lang: Language): string => {
   const isFil = lang === 'fil';
@@ -66,6 +76,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [handlingRequest, setHandlingRequest] = useState<AdminRequestItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [smsNotice, setSmsNotice] = useState<string | null>(null);
 
   const loadRequests = async () => {
     setLoading(true);
@@ -73,6 +84,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
     try {
       const data = await fetchAllRequests();
       setRequests(data);
+      setSmsNotice(null);
     } catch (err: any) {
       setError(err.message || 'Failed to load requests.');
     } finally {
@@ -265,6 +277,11 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
           <span>{error}</span>
         </div>
       )}
+      {smsNotice && (
+        <div role="status" className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900">
+          {smsNotice}
+        </div>
+      )}
 
       {loading ? (
         <div className="py-16 text-center text-sm text-slate-500">
@@ -409,6 +426,21 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
           onClose={() => setHandlingRequest(null)}
           onUpdated={(updated) => {
             setRequests(prev => prev.map(r => (r.id === updated.id ? { ...r, ...updated } : r)));
+            if (updated.sms_notification?.status === 'mocked') {
+              setSmsNotice(isFil
+                ? 'Nai-log ang mock SMS; walang totoong text message na ipinadala.'
+                : 'Mock SMS logged; no real text message was sent.');
+            } else if (updated.sms_notification?.status === 'skipped') {
+              setSmsNotice(isFil
+                ? `Na-update ang status ngunit hindi naipadala ang SMS: ${updated.sms_notification.error || 'walang contact number'}.`
+                : `Request status updated, but SMS was skipped: ${updated.sms_notification.error || 'no contact number is available.'}`);
+            } else if (updated.sms_notification?.status === 'failed') {
+              setError(
+                isFil
+                  ? `Na-update ang status ngunit nabigo ang SMS: ${updated.sms_notification.error || 'hindi alam na dahilan'}`
+                  : `Request status updated, but SMS delivery failed: ${updated.sms_notification.error || 'unknown error'}`
+              );
+            }
             setHandlingRequest(null);
           }}
         />
@@ -421,7 +453,9 @@ interface AdminHandleModalProps {
   request: AdminRequestItem;
   language: Language;
   onClose: () => void;
-  onUpdated: (updatedRequest: AdminRequestItem) => void;
+  onUpdated: (updatedRequest: AdminRequestItem & {
+    sms_notification?: { status: 'sent' | 'mocked' | 'failed' | 'skipped'; error?: string };
+  }) => void;
 }
 
 const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, onClose, onUpdated }) => {
@@ -431,6 +465,8 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
   const [nextStatus, setNextStatus] = useState<string>(request.status);
   const [remarks, setRemarks] = useState(request.staff_remarks || '');
   const [paymentVerified, setPaymentVerified] = useState<boolean>(Boolean(request.payment_verified));
+  const [idVerified, setIdVerified] = useState<boolean>(Boolean(request.id_verified));
+  const [idVerificationRemarks, setIdVerificationRemarks] = useState(request.id_verification_remarks || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -460,8 +496,21 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
 
     setSaving(true);
     try {
-      const updated = await updateRequestStatus(request.id, nextStatus, remarks.trim() || undefined, paymentVerified);
-      onUpdated({ ...request, ...updated, payment_verified: paymentVerified });
+      const result = await updateRequestStatus(
+        request.id,
+        nextStatus,
+        remarks.trim(),
+        paymentVerified,
+        idVerified,
+        idVerificationRemarks.trim()
+      );
+      onUpdated({
+        ...request,
+        ...result.request,
+        payment_verified: paymentVerified,
+        id_verified: idVerified,
+        sms_notification: result.sms_notification,
+      });
     } catch (err: any) {
       setError(err.message || 'Failed to update request.');
     } finally {
@@ -567,6 +616,13 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {details.uploads.map((u: any, idx: number) => (
                   <div key={u.id || idx} className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
+                    {u.upload_type === 'valid_id' && (
+                      <div className={`px-2 py-1 text-[10px] font-bold ${details.id_verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>
+                        {details.id_verified
+                          ? (isFil ? 'Beripikadong ID' : 'ID verified')
+                          : (isFil ? 'Naghihintay ng beripikasyon' : 'ID verification pending')}
+                      </div>
+                    )}
                     {String(u.file_type || '').startsWith('image/') ? (
                       <a href={u.file_url} target="_blank" rel="noreferrer">
                         <img src={u.file_url} alt={u.file_name} className="w-full h-28 object-cover" />
@@ -590,6 +646,41 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
                 ))}
               </div>
             )}
+          </div>
+
+          <div className={`rounded-2xl border p-4 space-y-3 ${idVerified ? 'bg-emerald-50/70 border-emerald-200' : 'bg-amber-50/70 border-amber-200'}`}>
+            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-700" />
+              {isFil ? 'Manwal na Beripikasyon ng Balidong ID' : 'Manual Valid ID Verification'}
+            </h4>
+            <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={idVerified}
+                onChange={(e) => setIdVerified(e.target.checked)}
+                disabled={!details?.uploads?.length}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-500"
+              />
+              <span>
+                {isFil
+                  ? 'Personal kong sinuri ang ID at kinumpirma ang pagkakakilanlan ng residente.'
+                  : 'I manually inspected the uploaded ID and verified the resident’s identity.'}
+              </span>
+            </label>
+            {!details?.uploads?.length && (
+              <p className="text-[11px] text-amber-900">
+                {isFil ? 'Kailangan munang may i-upload na ID o dokumento bago makapag-verify.' : 'An uploaded ID or document is required before verification.'}
+              </p>
+            )}
+            <label className="block text-xs font-bold text-slate-700">
+              {isFil ? 'Puna sa ID (opsyonal)' : 'ID verification remarks (optional)'}
+              <textarea
+                rows={2}
+                value={idVerificationRemarks}
+                onChange={(e) => setIdVerificationRemarks(e.target.value)}
+                className="mt-1 w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm focus:border-emerald-600 focus:outline-none resize-none"
+              />
+            </label>
           </div>
 
           {/* Status History */}
@@ -656,7 +747,9 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
                       onChange={(e) => setNextStatus(e.target.value)}
                       className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm focus:border-emerald-600 focus:outline-none"
                     >
-                      {ALL_STATUSES.map(s => (
+                      {[request.status, ...(NEXT_STATUSES[request.status] || [])]
+                        .filter((status, index, values) => values.indexOf(status) === index)
+                        .map(s => (
                         <option key={s} value={s}>{statusLabel(s, language)}</option>
                       ))}
                     </select>
@@ -681,7 +774,16 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
 
                 <button
                   onClick={handleSave}
-                  disabled={saving || nextStatus === request.status && !remarks.trim()}
+                  disabled={
+                    saving ||
+                    (
+                      nextStatus === request.status &&
+                      remarks === (request.staff_remarks || '') &&
+                      paymentVerified === Boolean(request.payment_verified) &&
+                      idVerified === Boolean(request.id_verified) &&
+                      idVerificationRemarks === (request.id_verification_remarks || '')
+                    )
+                  }
                   className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
                 >
                   {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}

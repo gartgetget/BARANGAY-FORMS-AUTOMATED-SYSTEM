@@ -7,11 +7,7 @@ import {
   BarChart3, 
   Shield, 
   CheckCircle, 
-  Clock, 
   ArrowRight,
-  Server,
-  Lock,
-  FileText
 } from 'lucide-react';
 
 interface AgileArchitectureViewProps {
@@ -50,9 +46,9 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-amber-800 bg-amber-100 px-3 py-1.5 rounded-xl border border-amber-200 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-              <span>{isFil ? 'Kasalukuyang Yugto: Siklo 1' : 'Current Phase: Cycle 1 Active'}</span>
+            <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-3 py-1.5 rounded-xl border border-emerald-200 flex items-center gap-1.5">
+            <CheckCircle className="w-3.5 h-3.5" />
+            <span>{isFil ? 'Nakumpleto: Siklo 1–4' : 'Completed: Cycles 1–4'}</span>
             </span>
           </div>
         </div>
@@ -131,12 +127,12 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
                 {isFil ? 'Pundasyon, Auth & Database' : 'Foundations, Auth & Requirements'}
               </h4>
               <ul className="text-xs text-slate-600 space-y-1.5">
-                <li>✓ {isFil ? 'Relasyonal na SQLite (9 talahanayan)' : 'Relational SQLite (9 tables)'}</li>
+                <li>✓ {isFil ? 'MongoDB na may 9 na koleksyon' : 'MongoDB with 9 collections'}</li>
                 <li>✓ {isFil ? 'Bcrypt na passwords at JWT' : 'Bcrypt hashed passwords & JWT'}</li>
                 <li>✓ {isFil ? 'Access para sa Residente & Kawani' : 'Resident & Staff role access'}</li>
                 <li>✓ {isFil ? '4 Pangunahing Dokumento & Kahingian' : '4 Core Documents & Requirements'}</li>
                 <li>✓ {isFil ? 'Editor ng kahingian para sa kawani' : 'Staff requirement editor'}</li>
-                <li>✓ {isFil ? 'Naitakdang demo credentials' : 'Pre-seeded demo credentials'}</li>
+                <li>✓ {isFil ? 'Opsyonal na demo accounts' : 'Optional seeded demo accounts'}</li>
               </ul>
             </div>
             <div className="mt-4 pt-3 border-t border-emerald-200 text-[11px] font-semibold text-emerald-800 flex items-center justify-between">
@@ -145,14 +141,14 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
             </div>
           </div>
 
-          {/* Cycle 2 (NEXT) */}
-          <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+          {/* Cycle 2 */}
+          <div className="p-5 rounded-2xl bg-emerald-50/70 border-2 border-emerald-500 shadow-sm flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">
-                  {isFil ? 'SIKLO 2 · SUSUNOD' : 'CYCLE 2 · NEXT'}
+                <span className="text-[11px] font-bold text-emerald-800 bg-emerald-200/70 px-2 py-0.5 rounded">
+                  {isFil ? 'SIKLO 2 · KUMPLETO' : 'CYCLE 2 · COMPLETE'}
                 </span>
-                <Clock className="w-4 h-4 text-slate-400" />
+                <CheckCircle className="w-4 h-4 text-emerald-600" />
               </div>
               <h4 className="font-bold text-sm text-slate-900 mb-2">
                 {isFil ? 'Pagsusumite & Upload ng ID' : 'Online Form & Uploads'}
@@ -165,19 +161,19 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
                 <li>• {isFil ? 'Tagagawa ng tracking number' : 'Tracking number generator'}</li>
               </ul>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-200 text-[11px] font-semibold text-slate-500">
-              {isFil ? 'Nakahanda para sa feedback' : 'Awaiting feedback to start'}
+            <div className="mt-4 pt-3 border-t border-emerald-200 text-[11px] font-semibold text-emerald-800">
+              {isFil ? 'Naipatupad at gumagana' : 'Implemented & Working'}
             </div>
           </div>
 
           {/* Cycle 3 */}
-          <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+          <div className="p-5 rounded-2xl bg-emerald-50/70 border-2 border-emerald-500 shadow-sm flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">
-                  {isFil ? 'SIKLO 3' : 'CYCLE 3'}
+                <span className="text-[11px] font-bold text-emerald-800 bg-emerald-200/70 px-2 py-0.5 rounded">
+                  {isFil ? 'SIKLO 3 · KUMPLETO' : 'CYCLE 3 · COMPLETE'}
                 </span>
-                <Clock className="w-4 h-4 text-slate-400" />
+                <CheckCircle className="w-4 h-4 text-emerald-600" />
               </div>
               <h4 className="font-bold text-sm text-slate-900 mb-2">
                 {isFil ? 'Staff Dashboard & Queue' : 'Staff Queue & Tracking'}
@@ -190,19 +186,19 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
                 <li>• {isFil ? 'Real-time subaybayan ng residente' : 'Resident real-time tracking'}</li>
               </ul>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-200 text-[11px] font-semibold text-slate-500">
-              {isFil ? 'Kasunod na siklo' : 'Upcoming Sprint'}
+            <div className="mt-4 pt-3 border-t border-emerald-200 text-[11px] font-semibold text-emerald-800">
+              {isFil ? 'Naipatupad at gumagana' : 'Implemented & Working'}
             </div>
           </div>
 
           {/* Cycle 4 */}
-          <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+          <div className="p-5 rounded-2xl bg-emerald-50/70 border-2 border-emerald-500 shadow-sm flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">
-                  {isFil ? 'SIKLO 4' : 'CYCLE 4'}
+                <span className="text-[11px] font-bold text-emerald-800 bg-emerald-200/70 px-2 py-0.5 rounded">
+                  {isFil ? 'SIKLO 4 · KUMPLETO' : 'CYCLE 4 · COMPLETE'}
                 </span>
-                <Clock className="w-4 h-4 text-slate-400" />
+                <CheckCircle className="w-4 h-4 text-emerald-600" />
               </div>
               <h4 className="font-bold text-sm text-slate-900 mb-2">
                 {isFil ? 'SMS Gateway & TAM Module' : 'SMS Gateway & TAM Eval'}
@@ -215,8 +211,8 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
                 <li>• {isFil ? 'Panghuling paghahanda ng capstone' : 'Final capstone polish'}</li>
               </ul>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-200 text-[11px] font-semibold text-slate-500">
-              {isFil ? 'Huling siklo' : 'Final Sprint'}
+            <div className="mt-4 pt-3 border-t border-emerald-200 text-[11px] font-semibold text-emerald-800">
+              {isFil ? 'Naipatupad at gumagana' : 'Implemented & Working'}
             </div>
           </div>
         </div>
@@ -229,22 +225,22 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
             <div className="flex items-center gap-2">
               <Database className="w-5 h-5 text-emerald-700" />
               <h3 className="text-lg font-bold text-slate-900">
-                {isFil ? 'Relasyonal na Database (9 na Talahanayan)' : 'Relational Database Architecture (9 Tables)'}
+                {isFil ? 'MongoDB Database (9 na Koleksyon)' : 'MongoDB Database Architecture (9 Collections)'}
               </h3>
             </div>
             <p className="text-xs text-slate-500 mt-1">
               {isFil 
-                ? 'Pinapatakbo gamit ang SQLite WebAssembly (sql.js). Isang utos lamang ang kailangan sa laptop ng estudyante nang walang hiwalay na pag-install ng database server.'
-                : 'Powered by SQLite (WebAssembly / sql.js). Zero external DBMS dependency; runs instantly on any student laptop with one command.'}
+                ? 'Pinapatakbo gamit ang MongoDB. Ang mga koleksyon ay nag-iimbak ng datos ng residente, kahilingan, dokumento, SMS at pagsusuri.'
+                : 'Powered by MongoDB. Collections store resident, request, document, SMS, and evaluation data.'}
             </p>
           </div>
 
           <div className="text-right">
             <span className="text-xs font-semibold text-slate-500 block">
-              {isFil ? 'Lokasyon ng File:' : 'Database File:'}
+            {isFil ? 'Database:' : 'Database Name:'}
             </span>
             <code className="text-xs font-mono bg-slate-100 text-emerald-900 px-2 py-1 rounded">
-              /data/kaong_system.sqlite
+            kaong_system
             </code>
           </div>
         </div>
@@ -255,12 +251,12 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
             { name: 'users', desc: 'Residents, Staff, Admin credentials & Purok address', descFil: 'Kredensyal ng residente, kawani, admin at Purok', count: overview?.counts.users || 3, status: 'Active & Seeded', statusFil: 'Aktibo at may laman' },
             { name: 'documents', desc: 'Barangay Clearance, ID, Indigency, Cedula definitions', descFil: 'Kahulugan ng Clearance, ID, Indigency, Cedula', count: overview?.counts.documents || 4, status: 'Active & Seeded', statusFil: 'Aktibo at may laman' },
             { name: 'requirements', desc: 'Dynamic requirement checklists per document', descFil: 'Dinamikong checklist ng kahingian bawat dokumento', count: overview?.counts.requirements || 11, status: 'Active & Configurable', statusFil: 'Aktibo at nababago' },
-            { name: 'requests', desc: 'Tracking number, purpose, FIFO queue position, status', descFil: 'Tracking number, layunin, posisyon sa FIFO pila, status', count: overview?.counts.requests || 0, status: 'Cycle 2 Ready', statusFil: 'Handa sa Siklo 2' },
-            { name: 'uploads', desc: 'Uploaded requirement files, valid IDs, file metadata', descFil: 'Upload na file, valid ID at metadata nito', count: 0, status: 'Cycle 2 Ready', statusFil: 'Handa sa Siklo 2' },
-            { name: 'status_history', desc: 'Audit trail of all 7 workflow state transitions', descFil: 'Audit trail ng lahat ng 7 transisyon ng workflow', count: 0, status: 'Cycle 3 Ready', statusFil: 'Handa sa Siklo 3' },
-            { name: 'authorized_pickups', desc: 'Designated representative name, relationship & ID details', descFil: 'Pangalan, relasyon at detalye ng ID ng kinatawan', count: 0, status: 'Cycle 3 Ready', statusFil: 'Handa sa Siklo 3' },
-            { name: 'sms_logs', desc: 'Dispatched SMS alerts (Mock DB log & Semaphore gateway)', descFil: 'Ipinag-googlog na SMS alerto (Mock at Semaphore)', count: 0, status: 'Cycle 4 Ready', statusFil: 'Handa sa Siklo 4' },
-            { name: 'evaluations', desc: 'TAM 5-point Likert questionnaire responses (PU, PEOU, BI)', descFil: 'TAM 5-point Likert na tugon (PU, PEOU, BI)', count: overview?.counts.evaluations || 0, status: 'Cycle 4 Ready', statusFil: 'Handa sa Siklo 4' },
+            { name: 'requests', desc: 'Tracking number, purpose, FIFO queue position, status', descFil: 'Tracking number, layunin, posisyon sa FIFO pila, status', count: overview?.counts.requests || 0, status: 'Cycle 2 Implemented', statusFil: 'Naipatupad sa Siklo 2' },
+            { name: 'uploads', desc: 'Uploaded requirement files, valid IDs, file metadata', descFil: 'Upload na file, valid ID at metadata nito', count: overview?.counts.uploads || 0, status: 'Cycle 2 Implemented', statusFil: 'Naipatupad sa Siklo 2' },
+            { name: 'status_history', desc: 'Audit trail of all 7 workflow state transitions', descFil: 'Audit trail ng mga transisyon ng workflow', count: overview?.counts.status_history || 0, status: 'Cycle 3 Implemented', statusFil: 'Naipatupad sa Siklo 3' },
+            { name: 'authorized_pickups', desc: 'Designated representative name, relationship & ID details', descFil: 'Pangalan, relasyon at detalye ng ID ng kinatawan', count: overview?.counts.authorized_pickups || 0, status: 'Cycle 3 Implemented', statusFil: 'Naipatupad sa Siklo 3' },
+            { name: 'sms_logs', desc: 'Pickup notification delivery records (Mock or Semaphore)', descFil: 'Tala ng pagpapadala ng alerto (Mock o Semaphore)', count: overview?.counts.sms_logs || 0, status: 'Cycle 4 Implemented', statusFil: 'Naipatupad sa Siklo 4' },
+            { name: 'evaluations', desc: 'TAM 5-point Likert questionnaire responses (PU, PEOU, BI)', descFil: 'TAM 5-point Likert na tugon (PU, PEOU, BI)', count: overview?.counts.evaluations || 0, status: 'Cycle 4 Implemented', statusFil: 'Naipatupad sa Siklo 4' },
           ].map((table) => (
             <div key={table.name} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between">
               <div>
@@ -284,15 +280,15 @@ export const AgileArchitectureView: React.FC<AgileArchitectureViewProps> = ({ la
           ))}
         </div>
 
-        {/* Why SQLite Relational Engine? */}
+        {/* Why MongoDB? */}
         <div className="mt-6 p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80">
           <h4 className="text-xs font-bold uppercase tracking-wider text-amber-900 mb-1">
             {isFil ? 'Bakit ito ang pinakasimpleng stack para sa laptop ng estudyante?' : 'Why is this the simplest stack for a student laptop?'}
           </h4>
           <p className="text-xs text-amber-950 leading-relaxed">
             {isFil 
-              ? 'Ang paggamit ng Node.js Express kasama ang SQLite (via sql.js) ay nagbibigay ng tunay na Relational Database Management System (RDBMS) na may ACID transactions at foreign keys nang hindi nangangailangan ng hiwalay na pag-install ng PostgreSQL, MySQL, o Docker. Isang utos lang (npm run dev) ay bubuksan na ang buong database, backend API, at responsive frontend.'
-              : 'Using Node.js + Express + SQLite (sql.js) delivers genuine relational tables with foreign keys and ACID transactions without needing PostgreSQL/MySQL servers or Docker daemon setups. A single command (`npm run dev`) bootstraps both the relational backend and modern frontend, guaranteed to run smoothly on any student PC without memory or configuration bottlenecks.'}
+              ? 'Ang paggamit ng Node.js Express kasama ang MongoDB ay nagbibigay ng isang flexible at scalable NoSQL database solution para sa pag-iimbak at pamamahala ng data nang hindi nangangailangan ng hiwalay na relational database tulad ng PostgreSQL o MySQL. Sa pamamagitan ng MongoDB, madaling mapamahalaan ang mga dokumento at koleksyon ng data. Isang utos lang (npm run dev) ay bubuksan na ang backend API at responsive frontend, kasama ang koneksyon sa MongoDB database.'
+              : 'Using Node.js Express with MongoDB provides a flexible and easy-to-manage NoSQL database solution for storing and managing data. It eliminates the need for traditional relational databases such as PostgreSQL or MySQL. With MongoDB, data can be easily stored, retrieved, and organized. A single command (npm run dev) is all that is needed to run the system, including the database connection, backend API, and responsive frontend.'}
           </p>
         </div>
       </div>

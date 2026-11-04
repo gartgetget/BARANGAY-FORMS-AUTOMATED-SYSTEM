@@ -40,6 +40,7 @@ export interface UploadItem {
   id?: number;
   request_id?: number;
   requirement_id?: number;
+  upload_type?: 'requirement' | 'valid_id' | 'payment_proof' | 'other';
   file_name: string;
   file_url: string;
   file_type?: string;
@@ -74,10 +75,17 @@ export interface RequestItem {
   user_id: number;
   document_id: number;
   purpose: string;
+  requester_name?: string;
+  requester_address?: string;
+  requester_birthdate?: string;
+  requester_civil_status?: string;
+  notification_contact?: string;
   specific_details?: string;
   status: 'Submitted' | 'Under Review' | 'Needs Correction' | 'Approved' | 'Ready for Pickup' | 'Released' | 'Rejected';
   staff_remarks?: string;
   payment_verified?: boolean;
+  id_verified?: boolean;
+  id_verification_remarks?: string;
   document_generated?: boolean;
   queue_number: number;
   created_at: string;
@@ -126,6 +134,10 @@ export interface SystemOverview {
     documents: number;
     requirements: number;
     requests: number;
+    uploads: number;
+    status_history: number;
+    authorized_pickups: number;
+    sms_logs: number;
     evaluations: number;
   };
   office_hours: {
@@ -135,3 +147,20 @@ export interface SystemOverview {
 }
 
 export type Language = 'en' | 'fil';
+
+export interface TamEvaluationSubmission {
+  perceived_usefulness: [number, number];
+  perceived_ease_of_use: [number, number];
+  behavioral_intention: [number, number];
+}
+
+export interface TamEvaluationSummary {
+  total_responses: number;
+  overall_mean: number | null;
+  overall_interpretation: string | null;
+  constructs: {
+    perceived_usefulness: { mean: number | null; interpretation: string | null };
+    perceived_ease_of_use: { mean: number | null; interpretation: string | null };
+    behavioral_intention: { mean: number | null; interpretation: string | null };
+  };
+}
