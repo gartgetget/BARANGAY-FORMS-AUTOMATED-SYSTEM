@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AdminRequestItem, Language } from '../types.ts';
-import { deleteRequests, fetchAllRequests, fetchRequestDetails, fetchUploadPreview, updateRequestStatus } from '../api.ts';
+import { deleteRequests, fetchAllRequests, fetchRequestDetails, updateRequestStatus } from '../api.ts';
 import {
   MonitorPlay,
   Search,
@@ -462,7 +462,7 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
   const isFil = language === 'fil';
   const [details, setDetails] = useState<any | null>(null);
   const [preview, setPreview] = useState<{ fileName: string; fileType: string; url: string } | null>(null);
-  const [previewLoadingId, setPreviewLoadingId] = useState<number | null>(null);
+  const [thumbnailUrls, setThumbnailUrls] = useState<Record<number, string>>({});
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(true);
   const [nextStatus, setNextStatus] = useState<string>(request.status);
@@ -476,10 +476,13 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
   const isFinalized = request.status === 'Released' || request.status === 'Rejected';
 
   useEffect(() => {
-    return () => {
-      if (preview) URL.revokeObjectURL(preview.url);
-    };
-  }, [preview]);
+    const images = (details?.uploads || []).filter((upload: any) =>
+      Number.isInteger(upload.id) &&
+      String(upload.file_type || '').startsWith('image/') &&
+      typeof upload.file_url === 'string'
+    );
+    setThumbnailUrls(Object.fromEntries(images.map((upload: any) => [upload.id, upload.file_url])));
+  }, [details?.uploads]);
 
   useEffect(() => {
     let cancelled = false;
@@ -496,26 +499,18 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
     return () => { cancelled = true; };
   }, [request.id]);
 
-  const handleUploadPreview = async (upload: { id?: number; file_name: string; file_type?: string }) => {
-    if (!upload.id) {
+  const handleUploadPreview = (upload: { file_name: string; file_type?: string; file_url?: string }) => {
+    if (!upload.file_url) {
       setPreviewError(isFil ? 'Hindi available ang preview para sa file na ito.' : 'Preview is unavailable for this file.');
       return;
     }
 
     setPreviewError(null);
-    setPreviewLoadingId(upload.id);
-    try {
-      const file = await fetchUploadPreview(upload.id);
-      setPreview({
-        fileName: upload.file_name,
-        fileType: upload.file_type || file.type,
-        url: URL.createObjectURL(file),
-      });
-    } catch (err: any) {
-      setPreviewError(err.message || (isFil ? 'Hindi mabuksan ang file.' : 'Unable to open the file.'));
-    } finally {
-      setPreviewLoadingId(null);
-    }
+    setPreview({
+      fileName: upload.file_name,
+      fileType: upload.file_type || '',
+      url: upload.file_url,
+    });
   };
 
   const handleSave = async () => {
@@ -658,12 +653,17 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
                     <button
                       type="button"
                       onClick={() => handleUploadPreview(u)}
-                      disabled={previewLoadingId === u.id}
                       className="flex h-28 w-full flex-col items-center justify-center gap-1.5 text-slate-500 hover:text-emerald-700 disabled:cursor-wait"
                       title={isFil ? 'I-click para tingnan ang file' : 'Click to preview file'}
                     >
-                      {previewLoadingId === u.id ? <Loader2 className="w-7 h-7 animate-spin" /> : <FileText className="w-7 h-7" />}
-                      <span className="text-[10px] font-bold">{isFil ? 'I-click para tingnan' : 'Click to preview'}</span>
+                      {thumbnailUrls[u.id] ? (
+                        <img src={thumbnailUrls[u.id]} alt={u.file_name} className="h-full w-full object-cover" />
+                      ) : (
+                        <>
+                          <FileText className="w-7 h-7" />
+                          <span className="text-[10px] font-bold">{isFil ? 'I-click para tingnan' : 'Click to preview'}</span>
+                        </>
+                      )}
                     </button>
                     <div className="px-2 py-1.5 text-[10px] text-slate-600 bg-white border-t border-slate-100">
                       <div className="font-bold truncate">{u.file_name}</div>

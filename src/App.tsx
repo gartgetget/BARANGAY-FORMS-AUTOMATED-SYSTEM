@@ -30,7 +30,7 @@ import kaongImg from './assets/images/kaong.png';
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
-  const [language, setLanguage] = useState<Language>('fil');
+  const [language, setLanguage] = useState<Language>('en');
   const [loading, setLoading] = useState(true);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
