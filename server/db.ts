@@ -76,10 +76,10 @@ export async function connectDb(uri: string | undefined = MONGODB_URI, dbName: s
 
   const pendingConnection = (async () => {
     let resolvedUri = uri?.trim();
-    let resolvedDbName = dbName || DB_NAME;
+    let resolvedDbName = dbName || DB_NAME; const allowMemoryFallback = process.env.NODE_ENV !== 'production' && process.env.VERCEL !== '1';          
 
     try {
-      if (!resolvedUri) {
+      if (!resolvedUri) {         if (!allowMemoryFallback) throw new Error('MONGODB_URI or DATABASE_URI must be configured.');
         const fallback = await tryMemoryFallback();
         resolvedUri = fallback.uri;
         resolvedDbName = fallback.dbName;
@@ -87,7 +87,7 @@ export async function connectDb(uri: string | undefined = MONGODB_URI, dbName: s
 
       return await connectMongoClient(resolvedUri, resolvedDbName);
     } catch (err) {
-      if (!resolvedUri || (err instanceof Error && err.name === 'MongoServerError')) {
+      if (allowMemoryFallback && (!resolvedUri || (err instanceof Error && err.name === 'MongoServerError'))) {
         try {
           const fallback = await tryMemoryFallback();
           return await connectMongoClient(fallback.uri, fallback.dbName);
