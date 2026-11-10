@@ -50,7 +50,7 @@ async function connectMongoClient(uri: string, dbName: string): Promise<Db> {
     } catch {
       // No legacy email index to remove.
     }
-    await usersCollection.createIndex({ username: 1 }, { unique: true, sparse: true });
+    await usersCollection.createIndex({ username: 1 }, { unique: true });
     await usersCollection.createIndex({ email: 1 }, { sparse: true });
     await collOf(connectedDatabase, COLLECTIONS.requests).createIndex({ tracking_number: 1 }, { unique: true });
     await collOf(connectedDatabase, COLLECTIONS.requests).createIndex({ queue_number: 1 });
