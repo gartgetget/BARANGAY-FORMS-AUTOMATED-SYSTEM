@@ -1,6 +1,7 @@
 import express, { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
+import net from 'net';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import 'dotenv/config';
@@ -19,7 +20,28 @@ import { createSmsProvider } from './server/sms.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+const PORT = Number.parseInt(process.env.PORT ?? '3000', 10);
+
+async function findAvailablePort(startPort: number, maxAttempts = 20): Promise<number> {
+  const firstPort = Number.isInteger(startPort) && startPort > 0 ? startPort : 3000;
+  for (let port = firstPort; port < firstPort + maxAttempts; port += 1) {
+    const isAvailable = await new Promise<boolean>((resolve) => {
+      const tester = net.createServer();
+      tester.once('error', (err: NodeJS.ErrnoException) => {
+        if (err.code === 'EADDRINUSE') resolve(false);
+        else resolve(false);
+      });
+      tester.once('listening', () => {
+        tester.close(() => resolve(true));
+      });
+      tester.listen(port, '0.0.0.0');
+    });
+
+    if (isAvailable) return port;
+  }
+
+  throw new Error(`Unable to find an available port starting from ${firstPort}.`);
+}
 
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET?.trim();
@@ -31,7 +53,8 @@ function getJwtSecret(): string {
 
 interface AuthUser {
   id: number;
-  email: string;
+  username: string;
+  email?: string;
   role: 'resident' | 'staff' | 'admin';
   full_name: string;
 }
@@ -84,6 +107,9 @@ const toObjectIdValue = (value: string | number): number => {
   }
   return n;
 };
+
+const effectiveDocumentFee = (doc: any): number | undefined =>
+  doc?.code === 'clearance' ? 0 : doc?.processing_fee;
 
 async function createApp() {
   const app = express();
@@ -157,20 +183,31 @@ async function createApp() {
   // Register
   app.post('/api/auth/register', async (req: Request, res: Response) => {
     try {
-      const { full_name, email, password, contact_number, address_purok, birthdate, civil_status } = req.body;
+      const { full_name, username, email, password, contact_number, address_purok, birthdate, civil_status } = req.body;
 
-      if (!full_name || !email || !password || !contact_number || !address_purok) {
-        return res.status(400).json({ error: 'Please provide full name, email, password, contact number, and Purok address.' });
+      if (!full_name || !username || !email || !password || !contact_number || !address_purok) {
+        return res.status(400).json({ error: 'Please provide full name, username, email, password, contact number, and Purok address.' });
       }
 
       if (password.length < 6) {
         return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
       }
 
+      const normalizedUsername = String(username).toLowerCase().trim();
+      if (!/^[a-z0-9._-]{3,30}$/.test(normalizedUsername)) {
+        return res.status(400).json({ error: 'Username must be 3-30 characters using letters, numbers, dots, underscores, or hyphens.' });
+      }
+
       const normalizedEmail = String(email).toLowerCase().trim();
-      const existingUser = await col(COLLECTIONS.users).findOne({ email: normalizedEmail });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        return res.status(400).json({ error: 'Please provide a valid email address.' });
+      }
+
+      const existingUser = await col(COLLECTIONS.users).findOne({
+        $or: [{ username: normalizedUsername }, { email: normalizedEmail }],
+      });
       if (existingUser) {
-        return res.status(409).json({ error: 'An account with this email address already exists.' });
+        return res.status(409).json({ error: 'An account with this username or email already exists.' });
       }
 
       const passwordHash = await bcrypt.hash(password, 10);
@@ -179,6 +216,7 @@ async function createApp() {
 
       await col(COLLECTIONS.users).insertOne({
         _id: newId,
+        username: normalizedUsername,
         email: normalizedEmail,
         password_hash: passwordHash,
         full_name: String(full_name).trim(),
@@ -199,7 +237,7 @@ async function createApp() {
       const safeUser = toApp(newUser);
 
       const token = jwt.sign(
-        { id: newId, email: safeUser!.email, role: safeUser!.role, full_name: safeUser!.full_name },
+        { id: newId, username: safeUser!.username, email: safeUser!.email, role: safeUser!.role, full_name: safeUser!.full_name },
         getJwtSecret(),
         { expiresIn: '7d' }
       );
@@ -212,7 +250,7 @@ async function createApp() {
     } catch (err: any) {
       console.error('Registration error:', err);
       if (err.code === 11000) {
-        return res.status(409).json({ error: 'An account with this email address already exists.' });
+        return res.status(409).json({ error: 'An account with this username or email already exists.' });
       }
       return res.status(500).json({ error: 'Failed to complete registration: ' + err.message });
     }
@@ -221,24 +259,42 @@ async function createApp() {
   // Login
   app.post('/api/auth/login', async (req: Request, res: Response) => {
     try {
-      const { email, password } = req.body;
+      const { username, email, identifier, password } = req.body;
+      const rawIdentifier = String(identifier ?? username ?? email ?? '').toLowerCase().trim();
 
-      if (!email || !password) {
-        return res.status(400).json({ error: 'Email and password are required.' });
+      if (!rawIdentifier || !password) {
+        return res.status(400).json({ error: 'Username/email and password are required.' });
       }
 
-      const user = await col(COLLECTIONS.users).findOne({ email: String(email).toLowerCase().trim() });
+      const isEmailLogin = rawIdentifier.includes('@');
+      const lookupValue = isEmailLogin ? rawIdentifier : rawIdentifier;
+
+      const user = await col(COLLECTIONS.users).findOne({
+        $or: [{ username: lookupValue }, { email: lookupValue }]
+      });
       if (!user) {
-        return res.status(401).json({ error: 'Invalid email or password.' });
+        return res.status(401).json({ error: 'Invalid username/email or password.' });
       }
 
       const passwordValid = await bcrypt.compare(password, user.password_hash);
       if (!passwordValid) {
-        return res.status(401).json({ error: 'Invalid email or password.' });
+        return res.status(401).json({ error: 'Invalid username/email or password.' });
+      }
+
+      // Backfill a username for legacy accounts that only stored an email.
+      if (!user.username && user.email) {
+        const derivedUsername = String(user.email).split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '');
+        if (derivedUsername) {
+          await col(COLLECTIONS.users).updateOne(
+            { _id: user._id },
+            { $set: { username: derivedUsername } }
+          ).catch(() => undefined);
+          user.username = derivedUsername;
+        }
       }
 
       const token = jwt.sign(
-        { id: user._id, email: user.email, role: user.role, full_name: user.full_name },
+        { id: user._id, username: user.username, email: user.email, role: user.role, full_name: user.full_name },
         getJwtSecret(),
         { expiresIn: '7d' }
       );
@@ -281,6 +337,7 @@ async function createApp() {
 
       const documentsWithRequirements = toAppList(docs).map(doc => ({
         ...doc,
+        processing_fee: effectiveDocumentFee(doc),
         requirements: toAppList(reqs.filter(r => r.document_id === doc.id))
       }));
 
@@ -301,7 +358,7 @@ async function createApp() {
         .find({ document_id: doc._id })
         .sort({ _id: 1 })
         .toArray();
-      return res.json({ document: { ...toApp(doc), requirements: toAppList(requirements) } });
+      return res.json({ document: { ...toApp(doc), processing_fee: effectiveDocumentFee(doc), requirements: toAppList(requirements) } });
     } catch (err: any) {
       if ((err as any).status === 400) {
         return res.status(400).json({ error: err.message });
@@ -574,7 +631,7 @@ async function createApp() {
       for (const r of userRequests) {
         const document = await col(COLLECTIONS.documents).findOne(
           { _id: r.document_id },
-          { projection: { name: 1, tagalog_name: 1, processing_fee: 1, processing_days: 1 } }
+          { projection: { name: 1, tagalog_name: 1, code: 1, processing_fee: 1, processing_days: 1 } }
         );
         const reqUploads = await col(COLLECTIONS.uploads)
           .find({ request_id: r._id })
@@ -589,7 +646,7 @@ async function createApp() {
           ...toApp(r),
           document_name: document?.name,
           document_tagalog_name: document?.tagalog_name,
-          processing_fee: document?.processing_fee,
+          processing_fee: effectiveDocumentFee(document),
           processing_days: document?.processing_days,
           uploads: toAppList(reqUploads),
           authorized_pickup: pickup ? toApp(pickup) : null,
@@ -613,6 +670,20 @@ async function createApp() {
       const userMap = new Map(users.map(u => [u._id, u]));
       const documentMap = new Map(documents.map(d => [d._id, d]));
 
+      const requestIds = allRequests.map(r => r._id);
+      const releasedHistory = requestIds.length
+        ? await col(COLLECTIONS.statusHistory)
+            .find({ request_id: { $in: requestIds }, new_status: 'Released' })
+            .sort({ _id: 1 })
+            .toArray()
+        : [];
+      const releasedAtMap = new Map<number, string>();
+      for (const entry of releasedHistory) {
+        if (!releasedAtMap.has(entry.request_id)) {
+          releasedAtMap.set(entry.request_id, entry.created_at as string);
+        }
+      }
+
       const enriched = [];
       for (const r of allRequests) {
         const resident = userMap.get(r.user_id);
@@ -624,14 +695,16 @@ async function createApp() {
           ...toApp(r),
           document_name: document?.name,
           document_tagalog_name: document?.tagalog_name,
-          processing_fee: document?.processing_fee,
+          processing_fee: effectiveDocumentFee(document),
           processing_days: document?.processing_days,
           resident_name: r.requester_name || resident?.full_name,
+          resident_username: resident?.username,
           resident_email: resident?.email,
           resident_contact: r.notification_contact || resident?.contact_number,
           resident_purok: r.requester_address || resident?.address_purok,
           upload_count: uploadCount,
           has_pickup: hasPickup,
+          released_at: releasedAtMap.get(r._id) ?? null,
         });
       }
 
@@ -666,14 +739,18 @@ async function createApp() {
         changed_by_name: h.changed_by_user_id ? userMap.get(h.changed_by_user_id)?.full_name : undefined,
       }));
 
+      const releasedEntry = historyRaw.find(h => h.new_status === 'Released');
+
       return res.json({
         request: {
           ...toApp(record),
+          released_at: releasedEntry?.created_at ?? null,
           document_name: document?.name,
           document_tagalog_name: document?.tagalog_name,
-          processing_fee: document?.processing_fee,
+          processing_fee: effectiveDocumentFee(document),
           processing_days: document?.processing_days,
           resident_name: record.requester_name || resident?.full_name,
+          resident_username: resident?.username,
           resident_email: resident?.email,
           resident_contact: record.notification_contact || resident?.contact_number,
           resident_purok: record.requester_address || resident?.address_purok,
@@ -801,7 +878,7 @@ async function createApp() {
         ? Boolean(existing.payment_verified)
         : Boolean(payment_verified);
       const document = await col(COLLECTIONS.documents).findOne({ _id: existing.document_id });
-      if (status === 'Ready for Pickup' && Number(document?.processing_fee || 0) > 0 && !normalizedPaymentVerified) {
+      if (status === 'Ready for Pickup' && Number(effectiveDocumentFee(document) || 0) > 0 && !normalizedPaymentVerified) {
         return res.status(409).json({ error: 'Verify the processing fee before marking a paid request ready for pickup.' });
       }
 
@@ -918,7 +995,7 @@ async function createApp() {
 
       const document = await col(COLLECTIONS.documents).findOne(
         { _id: requestItem.document_id },
-        { projection: { name: 1, tagalog_name: 1, processing_fee: 1, processing_days: 1 } }
+        { projection: { name: 1, tagalog_name: 1, code: 1, processing_fee: 1, processing_days: 1 } }
       );
       const history = await col(COLLECTIONS.statusHistory)
         .find({ request_id: requestItem._id })
@@ -943,7 +1020,7 @@ async function createApp() {
           }),
           document_name: document?.name,
           document_tagalog_name: document?.tagalog_name,
-          processing_fee: document?.processing_fee,
+          processing_fee: effectiveDocumentFee(document),
           processing_days: document?.processing_days,
           history: toAppList(history),
           authorized_pickup: pickup
@@ -1148,8 +1225,10 @@ const app = await createApp().catch(err => {
 export default app;
 
 if (process.env.VERCEL !== '1') {
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[Barangay Kaong System] Server running on http://0.0.0.0:${PORT}`);
+  const activePort = await findAvailablePort(PORT);
+  process.env.PORT = String(activePort);
+  app.listen(activePort, '0.0.0.0', () => {
+    console.log(`[Barangay Kaong System] Server running on http://0.0.0.0:${activePort}`);
   });
 }
 

@@ -46,7 +46,7 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
   // User input states
   const [fullName, setFullName] = useState(user.full_name || '');
   const [contactNumber, setContactNumber] = useState(user.contact_number || '');
-  const [addressPurok, setAddressPurok] = useState(user.address_purok || 'Purok 1, Barangay Kaong');
+  const [addressPurok, setAddressPurok] = useState(user.address_purok || 'HANOPOL, Barangay Kaong');
   const [civilStatus, setCivilStatus] = useState(user.civil_status || 'Single');
   const [birthdate, setBirthdate] = useState(user.birthdate || '');
 
@@ -438,13 +438,13 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
                     onChange={(e) => setAddressPurok(e.target.value)}
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
                   >
-                    <option value="Purok 1, Barangay Kaong">Purok 1, Barangay Kaong</option>
-                    <option value="Purok 2, Barangay Kaong">Purok 2, Barangay Kaong</option>
-                    <option value="Purok 3, Barangay Kaong">Purok 3, Barangay Kaong</option>
-                    <option value="Purok 4, Barangay Kaong">Purok 4, Barangay Kaong</option>
-                    <option value="Purok 5, Barangay Kaong">Purok 5, Barangay Kaong</option>
-                    <option value="Purok 6, Barangay Kaong">Purok 6, Barangay Kaong</option>
-                    <option value="Purok 7, Barangay Kaong">Purok 7, Barangay Kaong</option>
+                    <option value="HANOPOL, Barangay Kaong">HANOPOL</option>
+                    <option value="BAYUNGAN, Barangay Kaong">BAYUNGAN</option>
+                    <option value="POOK NA MUNTI, Barangay Kaong">POOK NA MUNTI</option>
+                    <option value="SILANGAN, Barangay Kaong">SILANGAN</option>
+                    <option value="KANLURAN, Barangay Kaong">KANLURAN</option>
+                    <option value="IBAYONG ILOG, Barangay Kaong">IBAYONG ILOG</option>
+                    <option value="IBAYONG ILAT, Barangay Kaong">IBAYONG ILAT</option>
                   </select>
                 </div>
               </div>

@@ -88,11 +88,6 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
             </div>
           </div>
         </div>
-
-        {/* Description */}
-        <p className="text-sm text-slate-600 leading-relaxed">
-          {document.description}
-        </p>
       </div>
 
       {/* Middle Section: Requirements Checklist */}

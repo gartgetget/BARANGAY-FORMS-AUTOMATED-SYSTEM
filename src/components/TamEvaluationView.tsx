@@ -135,10 +135,10 @@ export const TamEvaluationView: React.FC<TamEvaluationViewProps> = ({ user, lang
       <div className="bg-emerald-950 text-white rounded-3xl p-6 sm:p-8">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-2xl bg-emerald-800 flex items-center justify-center">
-            <BarChart3 className="w-5 h-5 text-amber-300" />
+            <BarChart3 className="w-5 h-5 text-emerald-300" />
           </div>
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">Technology Acceptance Model</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Technology Acceptance Model</span>
             <h2 className="text-xl sm:text-2xl font-bold mt-0.5">
               {isFil ? 'Pagsusuri ng Pagtanggap ng Sistema' : 'Technology Acceptance Survey'}
             </h2>

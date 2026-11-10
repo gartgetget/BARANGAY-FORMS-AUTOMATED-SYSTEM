@@ -66,10 +66,15 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   return data as T;
 }
 
-export async function login(email: string, password: string): Promise<{ user: User; token: string }> {
+export async function login(identifier: string, password: string): Promise<{ user: User; token: string }> {
+  const normalized = identifier.trim();
+  const payload = normalized.includes('@')
+    ? { email: normalized, password }
+    : { username: normalized, password };
+
   const data = await request<{ user: User; token: string }>('/api/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify(payload),
   });
   setStoredToken(data.token);
   return data;
@@ -77,6 +82,7 @@ export async function login(email: string, password: string): Promise<{ user: Us
 
 export async function register(payload: {
   full_name: string;
+  username: string;
   email: string;
   password: string;
   contact_number: string;

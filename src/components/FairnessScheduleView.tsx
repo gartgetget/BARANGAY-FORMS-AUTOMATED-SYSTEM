@@ -14,7 +14,7 @@ export const FairnessScheduleView: React.FC<FairnessScheduleViewProps> = ({ lang
       {/* Banner on Fairness and Anti-Palakasan Policy */}
       <div className="bg-emerald-950 text-white rounded-3xl p-6 sm:p-8 relative overflow-hidden">
         <div className="relative z-10 max-w-3xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-800 text-amber-300 text-xs font-bold mb-4">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-800 text-emerald-200 text-xs font-bold mb-4">
             <Scale className="w-4 h-4" />
             <span>{isFil ? 'Pantay na Karapatan sa Bawat Residente' : 'Equal Processing For Every Resident'}</span>
           </div>

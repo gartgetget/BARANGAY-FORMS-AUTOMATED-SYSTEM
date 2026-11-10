@@ -2,7 +2,8 @@ export type UserRole = 'resident' | 'staff' | 'admin';
 
 export interface User {
   id: number;
-  email: string;
+  username: string;
+  email?: string;
   full_name: string;
   role: UserRole;
   contact_number: string;
@@ -90,6 +91,7 @@ export interface RequestItem {
   queue_number: number;
   created_at: string;
   updated_at: string;
+  released_at?: string | null;
   document_name?: string;
   document_tagalog_name?: string;
   processing_fee?: number;
@@ -105,6 +107,7 @@ export interface AdminRequestItem extends RequestItem {
   purpose: string;
   specific_details?: string;
   resident_name?: string;
+  resident_username?: string;
   resident_email?: string;
   resident_contact?: string;
   resident_purok?: string;

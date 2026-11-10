@@ -1,1 +1,279 @@
 @import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-emerald-50: #eff6ff;
+  --color-emerald-100: #dbeafe;
+  --color-emerald-200: #bfdbfe;
+  --color-emerald-300: #93c5fd;
+  --color-emerald-400: #60a5fa;
+  --color-emerald-500: #38a0ff;
+  --color-emerald-600: #1f8fff;
+  --color-emerald-700: #1a73e8;
+  --color-emerald-800: #1565d8;
+  --color-emerald-900: #0f3f80;
+  --color-emerald-950: #0a1728;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html,
+  body {
+    background-color: #f4f6f8;
+  }
+
+  body {
+    color: #0a1728;
+  }
+
+  input,
+  select,
+  textarea {
+    color: #0a1728;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #64748b;
+  }
+
+  select option {
+    background-color: #ffffff;
+    color: #0a1728;
+  }
+
+  ::selection {
+    background-color: #38a0ff;
+    color: #ffffff;
+  }
+}
+
+.dark {
+  color-scheme: dark;
+  --color-emerald-50: #0e1e33;
+  --color-emerald-100: #122642;
+  --color-emerald-200: #173352;
+  --color-emerald-300: #1e4269;
+  --color-emerald-400: #7db8ff;
+  --color-emerald-500: #38a0ff;
+  --color-emerald-600: #1f8fff;
+  --color-emerald-700: #2f8cff;
+  --color-emerald-800: #1565d8;
+  --color-emerald-900: #0f3f80;
+  --color-emerald-950: #0a1728;
+
+  --color-slate-50: #0d1b2e;
+  --color-slate-100: #11233a;
+  --color-slate-200: #1a3352;
+  --color-slate-300: #26476e;
+  --color-slate-400: #4d7aa8;
+  --color-slate-500: #6f96bd;
+  --color-slate-600: #93b0cf;
+  --color-slate-700: #1a2e47;
+  --color-slate-800: #0e1c2e;
+  --color-slate-900: #081420;
+  --color-slate-950: #040b14;
+}
+
+html.dark,
+html.dark body {
+  background-color: #0a1728;
+}
+
+html.dark body {
+  color: #f4f6f8;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  color: #f4f6f8;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: rgba(244, 246, 248, 0.45);
+}
+
+html.dark select option {
+  background-color: #10213a;
+  color: #f4f6f8;
+}
+
+html.dark ::selection {
+  background-color: #38a0ff;
+  color: #0a1728;
+}
+
+.dark .bg-white {
+  background-color: #10213a;
+}
+
+.dark img.bg-white {
+  background-color: #ffffff;
+}
+
+.dark .text-slate-900,
+.dark .text-slate-800,
+.dark .text-slate-700,
+.dark .text-slate-600 {
+  color: #f4f6f8;
+}
+
+.dark .text-slate-500,
+.dark .text-slate-400,
+.dark .text-slate-300 {
+  color: #a9b6c7;
+}
+
+.dark .text-emerald-950,
+.dark .text-emerald-900 {
+  color: #f4f6f8;
+}
+
+.dark .text-emerald-800,
+.dark .text-emerald-700,
+.dark .text-emerald-600,
+.dark .text-emerald-500,
+.dark .text-emerald-400 {
+  color: #7db8ff;
+}
+
+.dark .text-emerald-300,
+.dark .text-emerald-200 {
+  color: #93c5fd;
+}
+
+.dark .text-emerald-100 {
+  color: #dbeafe;
+}
+
+.dark .hover\:text-slate-700:hover,
+.dark .hover\:text-slate-800:hover,
+.dark .hover\:text-slate-900:hover {
+  color: #ffffff;
+}
+
+.dark .hover\:text-emerald-700:hover,
+.dark .hover\:text-emerald-800:hover,
+.dark .hover\:text-emerald-900:hover,
+.dark .hover\:text-emerald-950:hover {
+  color: #7db8ff;
+}
+
+.dark .bg-red-50 {
+  background-color: #2a1414;
+}
+
+.dark .bg-red-100 {
+  background-color: #3a1a1a;
+}
+
+.dark .bg-amber-50,
+.dark .bg-amber-50\/70,
+.dark .bg-amber-50\/80 {
+  background-color: #2a2410;
+}
+
+.dark .bg-amber-100 {
+  background-color: #3a3115;
+}
+
+.dark .bg-blue-50 {
+  background-color: #102036;
+}
+
+.dark .bg-blue-100 {
+  background-color: #152a47;
+}
+
+.dark .bg-purple-100 {
+  background-color: #241a3a;
+}
+
+.dark .bg-orange-100 {
+  background-color: #3a2410;
+}
+
+.dark .bg-green-50 {
+  background-color: #102a18;
+}
+
+.dark .bg-green-100 {
+  background-color: #14351f;
+}
+
+.dark .text-red-300,
+.dark .text-red-500,
+.dark .text-red-600,
+.dark .text-red-700,
+.dark .text-red-800 {
+  color: #ff9a9a;
+}
+
+.dark .text-amber-600,
+.dark .text-amber-700,
+.dark .text-amber-800,
+.dark .text-amber-900,
+.dark .text-amber-950 {
+  color: #ffc857;
+}
+
+.dark .text-blue-700,
+.dark .text-blue-800,
+.dark .text-blue-900 {
+  color: #7db8ff;
+}
+
+.dark .text-purple-700,
+.dark .text-purple-800 {
+  color: #c9b3ff;
+}
+
+.dark .text-orange-600,
+.dark .text-orange-800 {
+  color: #ffb27a;
+}
+
+.dark .text-green-800,
+.dark .text-green-900 {
+  color: #86efac;
+}
+
+.dark .border-red-100,
+.dark .border-red-200 {
+  border-color: rgba(255, 154, 154, 0.35);
+}
+
+.dark .border-amber-200,
+.dark .border-amber-200\/80 {
+  border-color: rgba(255, 200, 87, 0.35);
+}
+
+.dark .border-blue-100,
+.dark .border-blue-200 {
+  border-color: rgba(56, 160, 255, 0.35);
+}
+
+.dark .border-purple-200 {
+  border-color: rgba(201, 179, 255, 0.35);
+}
+
+.dark .border-orange-200 {
+  border-color: rgba(255, 178, 122, 0.35);
+}
+
+.dark .border-green-200 {
+  border-color: rgba(134, 239, 172, 0.35);
+}
+
+.dark .bg-amber-400.text-emerald-950,
+.dark .bg-amber-300.text-emerald-950,
+.dark .bg-amber-400 .text-emerald-950,
+.dark .bg-amber-300 .text-emerald-950 {
+  color: #0a1728;
+}

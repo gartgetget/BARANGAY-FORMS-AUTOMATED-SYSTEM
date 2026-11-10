@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AdminRequestItem, Language } from '../types.ts';
 import { deleteRequests, fetchAllRequests, fetchRequestDetails, updateRequestStatus } from '../api.ts';
 import {
@@ -17,6 +17,11 @@ import {
   ClipboardList,
   Trash2,
   ShieldCheck,
+  CalendarDays,
+  FileSpreadsheet,
+  FileDown,
+  Download,
+  ChevronDown,
 } from 'lucide-react';
 
 interface AdminRequestsViewProps {
@@ -48,14 +53,29 @@ const statusLabel = (status: string, lang: Language): string => {
   }
 };
 
+const toDateKey = (value?: string | null): string => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
+const formatReportDate = (value?: string | null): string => {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+};
+
 const statusBadgeClass = (status: string): string => {
   switch (status) {
     case 'Submitted': return 'text-amber-800 bg-amber-100 border-amber-200';
     case 'Under Review': return 'text-blue-800 bg-blue-100 border-blue-200';
     case 'Needs Correction': return 'text-orange-800 bg-orange-100 border-orange-200';
-    case 'Approved': return 'text-emerald-800 bg-emerald-100 border-emerald-200';
+    case 'Approved': return 'text-green-800 bg-green-100 border-green-200';
     case 'Ready for Pickup': return 'text-purple-800 bg-purple-100 border-purple-200';
-    case 'Released': return 'text-slate-700 bg-slate-200 border-slate-300';
+    case 'Released': return 'text-green-900 bg-green-50 border-green-200';
     case 'Rejected': return 'text-red-800 bg-red-100 border-red-200';
     default: return 'text-slate-600 bg-slate-100 border-slate-200';
   }
@@ -77,6 +97,12 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
   const [handlingRequest, setHandlingRequest] = useState<AdminRequestItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [smsNotice, setSmsNotice] = useState<string | null>(null);
+  const [dateField, setDateField] = useState<'created_at' | 'released_at'>('created_at');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [exporting, setExporting] = useState<'excel' | 'pdf' | null>(null);
+  const [reportMenuOpen, setReportMenuOpen] = useState(false);
+  const reportMenuRef = useRef<HTMLDivElement>(null);
 
   const loadRequests = async () => {
     setLoading(true);
@@ -95,6 +121,24 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
   useEffect(() => {
     loadRequests();
   }, []);
+
+  useEffect(() => {
+    if (!reportMenuOpen) return;
+    const closeMenu = (event: MouseEvent) => {
+      if (reportMenuRef.current && !reportMenuRef.current.contains(event.target as Node)) {
+        setReportMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setReportMenuOpen(false);
+    };
+    document.addEventListener('mousedown', closeMenu);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeMenu);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [reportMenuOpen]);
 
   const counts = useMemo(() => {
     const byStatus: Record<string, number> = {};
@@ -128,6 +172,15 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
     return requests.filter(r => {
       const matchesStatus = statusFilter === 'All' || r.status === statusFilter;
       if (!matchesStatus) return false;
+
+      if (dateFrom || dateTo) {
+        const dateValue = dateField === 'released_at' ? r.released_at : r.created_at;
+        const key = toDateKey(dateValue);
+        if (!key) return false;
+        if (dateFrom && key < dateFrom) return false;
+        if (dateTo && key > dateTo) return false;
+      }
+
       if (!q) return true;
       return (
         r.tracking_number.toLowerCase().includes(q) ||
@@ -136,9 +189,96 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
         r.purpose.toLowerCase().includes(q)
       );
     });
-  }, [requests, searchQuery, statusFilter]);
+  }, [requests, searchQuery, statusFilter, dateFrom, dateTo, dateField]);
 
   const allVisibleSelected = filtered.length > 0 && filtered.every(req => selectedIds.includes(req.id));
+
+  const reportRows = () => filtered.map((r, index) => ({
+    'No.': index + 1,
+    'Tracking No.': r.tracking_number,
+    'Queue No.': r.queue_number,
+    'Resident': r.resident_name || '',
+    'Username': r.resident_username || '',
+    'Contact': r.resident_contact || '',
+    'Purok': r.resident_purok || '',
+    'Document': r.document_name || '',
+    'Purpose': r.purpose,
+    'Status': statusLabel(r.status, language),
+    'Request Date': formatReportDate(r.created_at),
+    'Release Date': formatReportDate(r.released_at),
+  }));
+
+  const exportExcel = async () => {
+    if (filtered.length === 0) return;
+    setExporting('excel');
+    try {
+      const XLSX = await import('xlsx');
+      const rows = reportRows();
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+      worksheet['!cols'] = [
+        { wch: 6 }, { wch: 18 }, { wch: 10 }, { wch: 24 }, { wch: 16 },
+        { wch: 16 }, { wch: 20 }, { wch: 24 }, { wch: 30 }, { wch: 16 },
+        { wch: 14 }, { wch: 14 },
+      ];
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Requests Report');
+      XLSX.writeFile(workbook, `barangay-kaong-requests-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to export Excel report.');
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const exportPdf = async () => {
+    if (filtered.length === 0) return;
+    setExporting('pdf');
+    try {
+      const [{ jsPDF }, autoTableModule] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable'),
+      ]);
+      const autoTable = autoTableModule.default;
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+
+      doc.setFontSize(15);
+      doc.text('Barangay Kaong - Document Requests Report', 30, 36);
+      doc.setFontSize(9);
+      doc.text(`Generated: ${new Date().toLocaleString()}`, 30, 52);
+      const filterParts = [
+        `Status: ${statusFilter === 'All' ? 'All' : statusLabel(statusFilter, language)}`,
+        dateFrom || dateTo
+          ? `${dateField === 'released_at' ? 'Release date' : 'Request date'}: ${dateFrom || 'start'} to ${dateTo || 'today'}`
+          : 'Date range: All',
+        `Records: ${filtered.length}`,
+      ];
+      doc.text(filterParts.join('  |  '), 30, 66);
+
+      autoTable(doc, {
+        startY: 80,
+        head: [['No.', 'Tracking No.', 'Resident', 'Document', 'Status', 'Request Date', 'Release Date']],
+        body: filtered.map((r, index) => [
+          String(index + 1),
+          r.tracking_number,
+          r.resident_name || '—',
+          r.document_name || '—',
+          statusLabel(r.status, language),
+          formatReportDate(r.created_at),
+          formatReportDate(r.released_at),
+        ]),
+        styles: { fontSize: 8, cellPadding: 4 },
+        headStyles: { fillColor: [6, 78, 59], textColor: 255, fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: [240, 253, 244] },
+        margin: { left: 30, right: 30 },
+      });
+
+      doc.save(`barangay-kaong-requests-${new Date().toISOString().slice(0, 10)}.pdf`);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to export PDF report.');
+    } finally {
+      setExporting(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -146,7 +286,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
       <div className="bg-emerald-950 text-white rounded-3xl p-6 sm:p-8">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-800 text-amber-300 text-xs font-bold mb-3">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-800 text-emerald-200 text-xs font-bold mb-3">
               <MonitorPlay className="w-4 h-4" />
               <span>{isFil ? 'Pamamahala ng Kahilingan' : 'Request Management'}</span>
             </div>
@@ -252,21 +392,129 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
           </div>
         </div>
 
-        {/* Status Filter Chips */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1 scrollbar-none">
-          {['All', ...ALL_STATUSES].map((s) => (
-            <button
-              key={s}
-              onClick={() => setStatusFilter(s)}
-              className={`px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-bold shrink-0 border transition-colors ${
-                statusFilter === s
-                  ? 'bg-emerald-950 text-white border-emerald-950'
-                  : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-400'
-              }`}
-            >
-              {s === 'All' ? (isFil ? 'Lahat' : 'All') : statusLabel(s, isFil ? 'fil' : 'en')}
-            </button>
-          ))}
+        {/* Status Filter Dropdown */}
+        <div className="flex items-center gap-2">
+          <label htmlFor="admin-status-filter" className="text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
+            {isFil ? 'Status' : 'Status'}
+          </label>
+          <select
+            id="admin-status-filter"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 focus:border-emerald-600 focus:outline-none shadow-sm min-w-[180px]"
+          >
+            <option value="All">{isFil ? 'Lahat ng Status' : 'All Statuses'}</option>
+            {ALL_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {statusLabel(s, language)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Date Filter & Report Export */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm">
+          <div className="flex flex-col xl:flex-row xl:items-end xl:justify-between gap-3">
+            <div className="flex flex-wrap items-end gap-2.5">
+              <div className="flex items-center gap-2 self-center text-xs font-bold text-slate-700">
+                <CalendarDays className="w-4 h-4 text-emerald-700" />
+                {isFil ? 'Filter ng Petsa' : 'Date Filter'}
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  {isFil ? 'Uri ng Petsa' : 'Date Type'}
+                </label>
+                <select
+                  value={dateField}
+                  onChange={(e) => setDateField(e.target.value as 'created_at' | 'released_at')}
+                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:border-emerald-600 focus:outline-none"
+                >
+                  <option value="created_at">{isFil ? 'Petsa ng Kahilingan' : 'Request Date'}</option>
+                  <option value="released_at">{isFil ? 'Petsa ng Pag-release' : 'Release Date'}</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  {isFil ? 'Mula' : 'From'}
+                </label>
+                <input
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                  {isFil ? 'Hanggang' : 'To'}
+                </label>
+                <input
+                  type="date"
+                  value={dateTo}
+                  min={dateFrom || undefined}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+              {(dateFrom || dateTo) && (
+                <button
+                  type="button"
+                  onClick={() => { setDateFrom(''); setDateTo(''); }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  {isFil ? 'I-clear' : 'Clear'}
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <span className="text-[11px] text-slate-500 font-medium">
+                {isFil
+                  ? `${filtered.length} sa ${requests.length} kahilingan`
+                  : `${filtered.length} of ${requests.length} requests`}
+              </span>
+              <div className="relative" ref={reportMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setReportMenuOpen(open => !open)}
+                  disabled={exporting !== null || filtered.length === 0}
+                  aria-haspopup="menu"
+                  aria-expanded={reportMenuOpen}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-bold transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  {exporting !== null
+                    ? (isFil ? 'Ginagawa...' : 'Generating...')
+                    : (isFil ? 'Gumawa ng Report' : 'Generate Reports')}
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${reportMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {reportMenuOpen && (
+                  <div role="menu" className="absolute right-0 top-full mt-2 z-20 w-52 rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setReportMenuOpen(false); void exportExcel(); }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-900 transition-colors"
+                    >
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                      {isFil ? 'Excel (.xlsx)' : 'Excel (.xlsx)'}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { setReportMenuOpen(false); void exportPdf(); }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-800 transition-colors"
+                    >
+                      <FileDown className="w-4 h-4 text-red-700" />
+                      {isFil ? 'PDF (.pdf)' : 'PDF (.pdf)'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -311,7 +559,8 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
                     <th className="px-4 py-3 font-bold">{isFil ? 'Dokumento' : 'Document'}</th>
                     <th className="px-4 py-3 font-bold">{isFil ? 'Layunin' : 'Purpose'}</th>
                     <th className="px-4 py-3 font-bold">{isFil ? 'Papeles' : 'Uploads'}</th>
-                    <th className="px-4 py-3 font-bold">{isFil ? 'Petsa' : 'Filed On'}</th>
+                    <th className="px-4 py-3 font-bold">{isFil ? 'Petsa ng Kahilingan' : 'Request Date'}</th>
+                    <th className="px-4 py-3 font-bold">{isFil ? 'Petsa ng Release' : 'Release Date'}</th>
                     <th className="px-4 py-3 font-bold">{isFil ? 'Status' : 'Status'}</th>
                     <th className="px-4 py-3 font-bold text-right">{isFil ? 'Aksyon' : 'Action'}</th>
                   </tr>
@@ -352,7 +601,10 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
-                        {new Date(req.created_at).toLocaleDateString()}
+                        {formatReportDate(req.created_at)}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                        {formatReportDate(req.released_at)}
                       </td>
                       <td className="px-4 py-3"><StatusBadge status={req.status} language={language} /></td>
                       <td className="px-4 py-3 text-right">
@@ -384,7 +636,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
                     />
                     <div className="min-w-0">
                       <div className="font-mono text-xs font-extrabold text-emerald-950">{req.tracking_number}</div>
-                      <div className="text-[10px] text-slate-400">#{req.queue_number} {isFil ? 'sa pila' : 'in line'} · {new Date(req.created_at).toLocaleDateString()}</div>
+                      <div className="text-[10px] text-slate-400">#{req.queue_number} {isFil ? 'sa pila' : 'in line'} · {isFil ? 'Hiningi' : 'Requested'} {formatReportDate(req.created_at)}</div>
                     </div>
                   </div>
                   <StatusBadge status={req.status} language={language} />
@@ -402,6 +654,10 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
                   <div className="flex justify-between gap-2">
                     <span className="text-slate-400 shrink-0">{isFil ? 'Papeles:' : 'Uploads:'}</span>
                     <span className="text-slate-700 tabular-nums">{req.upload_count ?? 0}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-400 shrink-0">{isFil ? 'Na-release:' : 'Released:'}</span>
+                    <span className="text-slate-700">{formatReportDate(req.released_at)}</span>
                   </div>
                 </div>
 
@@ -588,7 +844,7 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
               <div><span className="text-slate-400">{isFil ? 'Residente:' : 'Resident:'}</span> <strong className="text-slate-900">{request.resident_name}</strong></div>
-              <div><span className="text-slate-400">{isFil ? 'Email:' : 'Email:'}</span> <span className="text-slate-700">{request.resident_email}</span></div>
+              <div><span className="text-slate-400">{isFil ? 'Username:' : 'Username:'}</span> <span className="text-slate-700">{request.resident_username}</span></div>
               <div><span className="text-slate-400">{isFil ? 'Telepono:' : 'Contact:'}</span> <span className="text-slate-700">{request.resident_contact}</span></div>
               <div><span className="text-slate-400">{isFil ? 'Purok:' : 'Purok:'}</span> <span className="text-slate-700">{request.resident_purok}</span></div>
             </div>

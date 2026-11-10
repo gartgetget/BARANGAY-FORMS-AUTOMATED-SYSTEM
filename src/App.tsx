@@ -12,7 +12,6 @@ import { AuthModal } from './components/AuthModal.tsx';
 import { EditRequirementModal } from './components/EditRequirementModal.tsx';
 import { RequestInputModal } from './components/RequestInputModal.tsx';
 import { MyRequestsModal } from './components/MyRequestsModal.tsx';
-import { AgileArchitectureView } from './components/AgileArchitectureView.tsx';
 import { FairnessScheduleView } from './components/FairnessScheduleView.tsx';
 import { AdminRequestsView } from './components/AdminRequestsView.tsx';
 import { TamEvaluationView } from './components/TamEvaluationView.tsx';
@@ -34,7 +33,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState<'documents' | 'fairness' | 'architecture' | 'admin-requests' | 'evaluation'>('documents');
+  const [activeSection, setActiveSection] = useState<'documents' | 'fairness' | 'admin-requests' | 'evaluation'>('documents');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDocForReqEdit, setSelectedDocForReqEdit] = useState<DocumentItem | null>(null);
   const [requestingDoc, setRequestingDoc] = useState<DocumentItem | null>(null);
@@ -215,7 +214,7 @@ export default function App() {
                 {user ? (
                   <button
                     onClick={() => setMyRequestsModalOpen(true)}
-                    className="px-5 py-3 bg-amber-400 hover:bg-amber-300 active:scale-98 text-emerald-950 font-bold text-xs sm:text-sm rounded-xl shadow-sm transition-all flex items-center gap-2"
+                    className="px-5 py-3 border border-emerald-600 bg-white text-emerald-700 hover:bg-emerald-50 active:scale-98 font-bold text-xs sm:text-sm rounded-xl shadow-sm transition-all flex items-center gap-2"
                   >
                     <FileText className="w-4 h-4" />
                     <span>{isFil ? 'Subaybayan ang Aking mga Kahilingan' : 'Track My Requests'}</span>
@@ -223,7 +222,7 @@ export default function App() {
                 ) : (
                   <button
                     onClick={() => setAuthModalOpen(true)}
-                    className="px-5 py-3 bg-amber-400 hover:bg-amber-300 active:scale-98 text-emerald-950 font-bold text-xs sm:text-sm rounded-xl shadow-sm transition-all"
+                    className="px-5 py-3 border border-emerald-600 bg-white text-emerald-700 hover:bg-emerald-50 active:scale-98 font-bold text-xs sm:text-sm rounded-xl shadow-sm transition-all"
                   >
                     {isFil ? 'Mag-login / Magrehistro' : 'Sign In as Resident'}
                   </button>
@@ -354,12 +353,7 @@ export default function App() {
           <FairnessScheduleView language={language} />
         )}
 
-        {/* SECTION 3: AGILE & TAM ARCHITECTURE */}
-        {activeSection === 'architecture' && (
-          <AgileArchitectureView language={language} />
-        )}
-
-        {/* SECTION 4: STAFF/ADMIN REQUEST MANAGEMENT */}
+        {/* SECTION 3: STAFF/ADMIN REQUEST MANAGEMENT */}
         {activeSection === 'admin-requests' && user && user.role !== 'resident' && (
           <AdminRequestsView language={language} />
         )}

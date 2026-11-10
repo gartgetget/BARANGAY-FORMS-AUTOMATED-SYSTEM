@@ -1,4 +1,5 @@
 import { MongoClient, Db, Collection, Document as MongoDocument, FindOneAndUpdateOptions } from 'mongodb';
+import { MongoMemoryServer } from 'mongodb-memory-server';
 import bcrypt from 'bcryptjs';
 
 export const MONGODB_URI = process.env.MONGODB_URI;
@@ -21,41 +22,80 @@ export type AppDoc = MongoDocument & { _id: number };
 let client: MongoClient | null = null;
 let database: Db | null = null;
 let connectionPromise: Promise<Db> | null = null;
+let memoryServer: MongoMemoryServer | null = null;
+
+async function tryMemoryFallback(): Promise<{ uri: string; dbName: string }> {
+  if (memoryServer) {
+    return { uri: memoryServer.getUri(), dbName: DB_NAME };
+  }
+
+  memoryServer = await MongoMemoryServer.create();
+  return { uri: memoryServer.getUri(), dbName: DB_NAME };
+}
+
+async function connectMongoClient(uri: string, dbName: string): Promise<Db> {
+  const connectingClient = new MongoClient(uri, {
+    serverSelectionTimeoutMS: 8000,
+  });
+  client = connectingClient;
+
+  try {
+    await connectingClient.connect();
+    const connectedDatabase = connectingClient.db(dbName);
+
+    // Unique indexes mirroring former SQLite constraints
+    const usersCollection = collOf(connectedDatabase, COLLECTIONS.users);
+    try {
+      await usersCollection.dropIndex('email_1');
+    } catch {
+      // No legacy email index to remove.
+    }
+    await usersCollection.createIndex({ username: 1 }, { unique: true, sparse: true });
+    await usersCollection.createIndex({ email: 1 }, { sparse: true });
+    await collOf(connectedDatabase, COLLECTIONS.requests).createIndex({ tracking_number: 1 }, { unique: true });
+    await collOf(connectedDatabase, COLLECTIONS.requests).createIndex({ queue_number: 1 });
+    await collOf(connectedDatabase, COLLECTIONS.documents).createIndex({ code: 1 }, { unique: true });
+    await collOf(connectedDatabase, COLLECTIONS.evaluations).createIndex({ user_id: 1 }, { unique: true });
+    await collOf(connectedDatabase, COLLECTIONS.smsLogs).createIndex({ request_id: 1, created_at: -1 });
+
+    await seedIfEmpty(connectedDatabase);
+
+    database = connectedDatabase;
+    console.log(`[Barangay Kaong System] Connected to MongoDB: ${dbName}`);
+    return connectedDatabase;
+  } catch (err) {
+    await connectingClient.close().catch(() => {});
+    if (client === connectingClient) client = null;
+    throw err;
+  }
+}
 
 export async function connectDb(uri: string | undefined = MONGODB_URI, dbName: string = DB_NAME): Promise<Db> {
   if (database) return database;
-  if (!uri?.trim()) {
-    throw new Error('MONGODB_URI must be configured.');
-  }
-
   if (connectionPromise) return connectionPromise;
 
   const pendingConnection = (async () => {
-    const connectingClient = new MongoClient(uri, {
-      serverSelectionTimeoutMS: 8000,
-    });
-    client = connectingClient;
+    let resolvedUri = uri?.trim();
+    let resolvedDbName = dbName || DB_NAME;
 
     try {
-      await connectingClient.connect();
-      const connectedDatabase = connectingClient.db(dbName);
+      if (!resolvedUri) {
+        const fallback = await tryMemoryFallback();
+        resolvedUri = fallback.uri;
+        resolvedDbName = fallback.dbName;
+      }
 
-      // Unique indexes mirroring former SQLite constraints
-      await collOf(connectedDatabase, COLLECTIONS.users).createIndex({ email: 1 }, { unique: true });
-      await collOf(connectedDatabase, COLLECTIONS.requests).createIndex({ tracking_number: 1 }, { unique: true });
-      await collOf(connectedDatabase, COLLECTIONS.requests).createIndex({ queue_number: 1 });
-      await collOf(connectedDatabase, COLLECTIONS.documents).createIndex({ code: 1 }, { unique: true });
-      await collOf(connectedDatabase, COLLECTIONS.evaluations).createIndex({ user_id: 1 }, { unique: true });
-      await collOf(connectedDatabase, COLLECTIONS.smsLogs).createIndex({ request_id: 1, created_at: -1 });
-
-      await seedIfEmpty(connectedDatabase);
-
-      database = connectedDatabase;
-      console.log(`[Barangay Kaong System] Connected to MongoDB: ${dbName}`);
-      return connectedDatabase;
+      return await connectMongoClient(resolvedUri, resolvedDbName);
     } catch (err) {
-      await connectingClient.close().catch(() => {});
-      if (client === connectingClient) client = null;
+      if (!resolvedUri || (err instanceof Error && err.name === 'MongoServerError')) {
+        try {
+          const fallback = await tryMemoryFallback();
+          return await connectMongoClient(fallback.uri, fallback.dbName);
+        } catch {
+          throw new Error('MONGODB_URI must be configured or a local fallback MongoDB should be available.');
+        }
+      }
+
       throw err;
     }
   })();
@@ -79,9 +119,15 @@ export async function closeDb(): Promise<void> {
   if (client) {
     await client.close();
     client = null;
-    database = null;
-    connectionPromise = null;
   }
+
+  if (memoryServer) {
+    await memoryServer.stop();
+    memoryServer = null;
+  }
+
+  database = null;
+  connectionPromise = null;
 }
 
 /**
@@ -128,13 +174,26 @@ async function seedIfEmpty(db: Db): Promise<void> {
     const startSeq = highest ? Number(highest._id) : 0;
     await counters.updateOne(
       { _id: key },
-      { $setOnInsert: { seq: startSeq } },
+      { $max: { seq: startSeq } },
       { upsert: true }
     );
   }
 
   const usersColl = collOf(db, COLLECTIONS.users);
-  const userCount = await usersColl.countDocuments();
+  const usersWithoutUsername = await usersColl.find({ username: { $exists: false } }).toArray();
+  for (const legacyUser of usersWithoutUsername) {
+    const base = String(legacyUser.email || `user${legacyUser._id}`)
+      .split('@')[0]
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, '') || `user${legacyUser._id}`;
+    let candidate = base;
+    let suffix = 1;
+    while (await usersColl.findOne({ username: candidate, _id: { $ne: legacyUser._id } })) {
+      candidate = `${base}${suffix++}`;
+    }
+    await usersColl.updateOne({ _id: legacyUser._id }, { $set: { username: candidate } });
+  }
+
   const seedPasswords = {
     resident: process.env.SEED_RESIDENT_PASSWORD,
     staff: process.env.SEED_STAFF_PASSWORD,
@@ -143,7 +202,7 @@ async function seedIfEmpty(db: Db): Promise<void> {
   const now = new Date();
 
   const configuredSeedPasswords = Object.values(seedPasswords).filter(Boolean).length;
-  if (userCount === 0 && configuredSeedPasswords > 0) {
+  if (configuredSeedPasswords > 0) {
     if (configuredSeedPasswords !== 3) {
       throw new Error('Set all SEED_*_PASSWORD values or leave all of them empty.');
     }
@@ -153,33 +212,35 @@ async function seedIfEmpty(db: Db): Promise<void> {
       throw new Error('Set all SEED_*_PASSWORD values or leave all of them empty.');
     }
 
-    const residentHash = await bcrypt.hash(resident, 10);
-    const staffHash = await bcrypt.hash(staff, 10);
-    const adminHash = await bcrypt.hash(admin, 10);
+    const demoAccounts = [
+      { username: 'resident', role: 'resident', email: 'resident@kaong.gov.ph', password: resident, full_name: 'Demo Resident' },
+      { username: 'staff', role: 'staff', email: 'staff@kaong.gov.ph', password: staff, full_name: 'Demo Staff' },
+      { username: 'admin', role: 'admin', email: 'admin@kaong.gov.ph', password: admin, full_name: 'Demo Admin' },
+    ] as const;
 
-    await counters.updateOne(
-      { _id: COLLECTIONS.users },
-      { $max: { seq: 3 } },
-      { upsert: true }
-    );
+    for (const account of demoAccounts) {
+      const existing = await usersColl.findOne({
+        $or: [{ role: account.role }, { username: account.username }],
+      });
+      if (existing) continue;
 
-    await usersColl.insertMany([
-      {
-        _id: 1, email: 'resident@example.invalid', password_hash: residentHash, full_name: 'Demo Resident',
-        role: 'resident', contact_number: '', address_purok: 'Demo address',
-        birthdate: '2000-01-01', civil_status: 'Not provided', is_verified: 1, created_at: now,
-      },
-      {
-        _id: 2, email: 'staff@example.invalid', password_hash: staffHash, full_name: 'Demo Staff',
-        role: 'staff', contact_number: '', address_purok: 'Demo address',
-        birthdate: '2000-01-01', civil_status: 'Not provided', is_verified: 1, created_at: now,
-      },
-      {
-        _id: 3, email: 'admin@example.invalid', password_hash: adminHash, full_name: 'Demo Admin',
-        role: 'admin', contact_number: '', address_purok: 'Demo address',
-        birthdate: '2000-01-01', civil_status: 'Not provided', is_verified: 1, created_at: now,
-      },
-    ]);
+      const newId = await getNextId(db, COLLECTIONS.users);
+      const passwordHash = await bcrypt.hash(account.password, 10);
+      await usersColl.insertOne({
+        _id: newId,
+        username: account.username,
+        email: account.email,
+        password_hash: passwordHash,
+        full_name: account.full_name,
+        role: account.role,
+        contact_number: '',
+        address_purok: 'Demo address',
+        birthdate: '2000-01-01',
+        civil_status: 'Not provided',
+        is_verified: 1,
+        created_at: now,
+      });
+    }
   }
 
   const documentsColl = collOf(db, COLLECTIONS.documents);
@@ -196,7 +257,7 @@ async function seedIfEmpty(db: Db): Promise<void> {
       {
         _id: 1, code: 'clearance', name: 'Barangay Clearance', tagalog_name: 'Katibayan ng Barangay',
         description: 'Official document certifying good standing and moral integrity in the community. Commonly required for job applications, postal ID, business permits, and bank transactions.',
-        processing_fee: 50.0, processing_days: 1, is_active: 1, icon_name: 'FileBadge', created_at: now, updated_at: now,
+        processing_fee: 0.0, processing_days: 1, is_active: 1, icon_name: 'FileBadge', created_at: now, updated_at: now,
       },
       {
         _id: 2, code: 'brgy_id', name: 'Barangay ID Card', tagalog_name: 'Kard ng Pagkakakilanlan sa Barangay',
@@ -215,6 +276,12 @@ async function seedIfEmpty(db: Db): Promise<void> {
       },
     ]);
   }
+
+  // Barangay Clearance is issued free of charge.
+  await documentsColl.updateOne(
+    { code: 'clearance' },
+    { $set: { processing_fee: 0, updated_at: now } }
+  );
 
   const requirements: Array<{ document_id: number; title: string; tagalog_title: string; description: string; is_mandatory: number }> = [
     // 1. Barangay Clearance

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { RequestItem, Language } from '../types.ts';
 import { deleteRequest, deleteRequests, fetchMyRequests } from '../api.ts';
+import barangayLogo from '../assets/images/logo.png';
 import { 
   X, 
   FileText, 
@@ -125,11 +126,11 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
       case 'Needs Correction':
         return <span className="text-[11px] font-bold text-orange-800 bg-orange-100 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
       case 'Approved':
-        return <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
+        return <span className="text-[11px] font-bold text-green-800 bg-green-100 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
       case 'Ready for Pickup':
         return <span className="text-[11px] font-bold text-purple-800 bg-purple-100 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
       case 'Released':
-        return <span className="text-[11px] font-bold text-slate-800 bg-slate-200 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
+        return <span className="text-[11px] font-bold text-green-900 bg-green-50 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
       case 'Rejected':
         return <span className="text-[11px] font-bold text-red-800 bg-red-100 px-2 py-0.5 rounded">{STATUS_LABELS[status]}</span>;
       default:
@@ -138,207 +139,162 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
   };
 
   const generateDocument = (request: RequestItem) => {
-    const docName = request.document_name || 'Barangay ID';
-    const photoUrl =
-      request.uploads?.find((upload) => {
-        const url = upload.file_url || '';
-        const type = upload.file_type || '';
-        return Boolean(url) && (type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp)$/i.test(url));
-      })?.file_url ||
-      request.uploads?.find((upload) => Boolean(upload.file_url))?.file_url ||
-      '';
+    const escapeHtml = (value: string) =>
+      value.replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[character] || character);
+    const docName = escapeHtml(request.document_name || 'Barangay Certificate');
+    const residentName = escapeHtml(request.requester_name || '________________________________');
+    const residentAddress = escapeHtml(request.requester_address || '________________________________');
+    const civilStatus = escapeHtml(request.requester_civil_status || '________________');
+    const purpose = escapeHtml(request.purpose || '________________________________');
+    const controlNumber = escapeHtml(request.tracking_number);
     const printableWindow = window.open('', '_blank', 'width=900,height=700');
     if (!printableWindow) return;
 
-    const currentDate = new Date().toLocaleDateString('en-US', {
+    const today = new Date();
+    const currentDate = today.toLocaleDateString('en-PH', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
     });
+    const age = request.requester_birthdate
+      ? (() => {
+          const birthdate = new Date(request.requester_birthdate);
+          let years = today.getFullYear() - birthdate.getFullYear();
+          const birthdayHasPassed =
+            today.getMonth() > birthdate.getMonth() ||
+            (today.getMonth() === birthdate.getMonth() && today.getDate() >= birthdate.getDate());
+          if (!birthdayHasPassed) years -= 1;
+          return Number.isFinite(years) && years >= 0 ? String(years) : '_____';
+        })()
+      : '_____';
+    const purposeOptions = [
+      'LOCAL EMPLOYMENT',
+      'SENIOR CITIZEN REQUIREMENT',
+      'SCHOOL REQUIREMENT',
+      'LOAN REQUIREMENT',
+      'POLICE CLEARANCE REQUIREMENT',
+      'OTHERS',
+    ];
+    const normalizedPurpose = request.purpose.toLowerCase();
+    const purposeChecklist = purposeOptions.map((option) => {
+      const selected = option === 'OTHERS'
+        ? !purposeOptions.slice(0, -1).some((item) => normalizedPurpose.includes(item.toLowerCase().replace(' requirement', '')))
+        : normalizedPurpose.includes(option.toLowerCase().replace(' requirement', ''));
+      return `<div class="check-option"><span class="checkbox">${selected ? '&#10003;' : ''}</span><span>${option}${option === 'OTHERS' && selected ? `: ${purpose}` : ''}</span></div>`;
+    }).join('');
 
+    printableWindow.document.title = `${docName} - Barangay Kaong`;
     printableWindow.document.write(`
-      <html>
+      <!doctype html>
+      <html lang="en">
         <head>
-          <title>${docName}</title>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>${docName} - Barangay Kaong</title>
           <style>
-            body {
-              margin: 0;
-              background: linear-gradient(135deg, #ecfeff 0%, #f8fafc 100%);
-              font-family: Arial, sans-serif;
-              color: #0f172a;
-              padding: 40px;
-            }
-            .card {
-              width: 760px;
-              max-width: 100%;
-              margin: 0 auto;
-              border: 4px solid #0f766e;
-              border-radius: 26px;
-              background: linear-gradient(180deg, #ffffff 0%, #f0fdfa 100%);
-              overflow: hidden;
-              box-shadow: 0 18px 40px rgba(15, 118, 110, 0.12);
-            }
-            .topbar {
-              background: linear-gradient(90deg, #0f766e 0%, #115e59 100%);
-              color: white;
-              padding: 18px 22px;
-              display: flex;
-              justify-content: space-between;
-              align-items: center;
-            }
-            .topbar .brand {
-              font-size: 28px;
-              font-weight: 700;
-              letter-spacing: 1px;
-            }
-            .topbar .tag {
-              font-size: 12px;
-              text-transform: uppercase;
-              letter-spacing: 2px;
-              opacity: 0.9;
-            }
-            .content {
-              display: grid;
-              grid-template-columns: 230px 1fr;
-              gap: 28px;
-              padding: 28px 28px 18px;
-            }
-            .photo-wrap {
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              min-height: 250px;
-              background: #ecfeff;
-              border: 3px solid #99f6e4;
-              border-radius: 18px;
-              padding: 10px;
-            }
-            .photo-wrap img {
-              width: 100%;
-              height: 100%;
-              max-height: 250px;
-              object-fit: cover;
-              border-radius: 12px;
-              display: block;
-              background: #d1fae5;
-            }
-            .placeholder {
-              width: 100%;
-              height: 100%;
-              max-height: 250px;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              border-radius: 12px;
-              background: linear-gradient(135deg, #ccfbf1, #ecfeff);
-              color: #0f766e;
-              font-weight: 700;
-              text-align: center;
-              font-size: 14px;
-              letter-spacing: 0.8px;
-            }
-            .details {
-              padding-top: 6px;
-            }
-            .title {
-              font-size: 34px;
-              font-weight: 800;
-              margin: 0 0 14px;
-              color: #0f172a;
-            }
-            .subtitle {
-              font-size: 14px;
-              letter-spacing: 1.5px;
-              text-transform: uppercase;
-              color: #0f766e;
-              font-weight: 700;
-              margin-bottom: 14px;
-            }
-            .info-grid {
-              display: grid;
-              grid-template-columns: 170px 1fr;
-              row-gap: 10px;
-              column-gap: 10px;
-              font-size: 14px;
-            }
-            .label {
-              color: #475569;
-              font-weight: 700;
-            }
-            .value {
-              color: #0f172a;
-              font-weight: 600;
-            }
-            .footer {
-              display: flex;
-              justify-content: space-between;
-              align-items: center;
-              border-top: 2px solid #99f6e4;
-              padding: 16px 28px 22px;
-              font-size: 12px;
-              color: #0f766e;
-              font-weight: 700;
-            }
-            .seal {
-              border: 2px solid #0f766e;
-              color: #0f766e;
-              border-radius: 999px;
-              padding: 8px 14px;
-              font-weight: 800;
-              background: rgba(240, 253, 250, 0.8);
-            }
+            @page { size: A4 portrait; margin: 12mm 15mm; }
+            * { box-sizing: border-box; }
+            body { margin: 0; color: #171717; font-family: "Times New Roman", serif; font-size: 12pt; }
+            .certificate { position: relative; min-height: 252mm; padding: 0 4mm; overflow: hidden; }
+            .watermark { position: absolute; width: 130mm; height: 130mm; object-fit: contain; opacity: .075; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 0; }
+            .content { position: relative; z-index: 1; }
+            .letterhead { display: grid; grid-template-columns: 28mm 1fr 28mm; align-items: center; min-height: 31mm; padding: 1mm 0 3mm; border-bottom: 2px solid #202020; }
+            .logo { width: 25mm; height: 25mm; object-fit: contain; }
+            .heading { text-align: center; line-height: 1.25; }
+            .heading .republic { font-size: 10pt; font-weight: bold; }
+            .heading .barangay { font-size: 12pt; font-weight: bold; letter-spacing: 1.2px; margin-top: 2mm; }
+            .heading .office { font-size: 10pt; font-weight: bold; letter-spacing: .5px; margin-top: 1mm; }
+            .header-space { width: 25mm; }
+            h1 { font-size: 20pt; letter-spacing: 4px; text-align: center; margin: 10mm 0 11mm; text-transform: uppercase; }
+            .salutation { margin-bottom: 8mm; }
+            .body-copy { line-height: 1.9; text-align: justify; text-indent: 12mm; margin: 0 5mm 6mm; }
+            .line-value { display: inline-block; min-width: 45mm; max-width: 100%; text-align: center; font-weight: bold; overflow-wrap: anywhere; }
+            .purpose-list { margin: 5mm 0 5mm 10mm; line-height: 1.55; }
+            .check-option { display: flex; align-items: center; min-height: 6mm; gap: 3mm; }
+            .checkbox { display: inline-flex; width: 5mm; height: 5mm; border: 1px solid #111; align-items: center; justify-content: center; font-family: Arial, sans-serif; font-size: 10pt; }
+            .signing-area { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; align-items: end; margin-top: 7mm; }
+            .thumbs { display: flex; justify-content: center; gap: 2mm; margin-bottom: 2mm; }
+            .thumb-box { width: 18mm; height: 21mm; border: 1px solid #111; }
+            .thumb-label { text-align: center; font-size: 9pt; font-style: italic; margin-bottom: 8mm; }
+            .signature-line { border-top: 1px solid #222; text-align: center; padding-top: 1.5mm; min-height: 12mm; }
+            .signatory-name { font-weight: bold; }
+            .signatory-title { font-style: italic; font-size: 10pt; }
+            .control { margin-top: 8mm; font-size: 10pt; }
+            .validity { margin-top: 4mm; font-size: 10pt; font-style: italic; line-height: 1.35; }
+            .seal-box { position: absolute; right: 7mm; bottom: 4mm; width: 25mm; height: 25mm; border: 1px solid #777; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 8pt; color: #555; }
+            .notice { position: relative; z-index: 1; margin: 5mm 0 0; padding-top: 2mm; border-top: 1px solid #aaa; text-align: center; color: #555; font: 8pt Arial, sans-serif; }
             @media print {
-              body { padding: 0; }
-              .card { border-radius: 0; }
+              body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+              .certificate { min-height: 252mm; }
+              .notice { position: fixed; bottom: 0; left: 0; right: 0; }
             }
           </style>
         </head>
         <body>
-          <div class="card">
-            <div class="topbar">
-              <div class="brand">Barangay Kaong</div>
-              <div class="tag">Official ID</div>
-            </div>
-
+          <main class="certificate">
+            <img class="watermark" src="${barangayLogo}" alt="" />
             <div class="content">
-              <div class="photo-wrap">
-                ${photoUrl ? `<img src="${photoUrl}" alt="Resident Photo" />` : `<div class="placeholder">RESIDENT<br/>PHOTO</div>`}
-              </div>
-
-              <div class="details">
-                <div class="title">${docName}</div>
-                <div class="subtitle">Barangay Resident Record</div>
-
-                <div class="info-grid">
-                  <div class="label">Tracking No.</div>
-                  <div class="value">${request.tracking_number}</div>
-
-                  <div class="label">Purpose</div>
-                  <div class="value">${request.purpose}</div>
-
-                  <div class="label">Status</div>
-                  <div class="value">${request.status}</div>
-
-                  <div class="label">Issued</div>
-                  <div class="value">${currentDate}</div>
-
-                  <div class="label">Office</div>
-                  <div class="value">Barangay Kaong, Silang, Cavite</div>
+              <header class="letterhead">
+                <img class="logo" src="${barangayLogo}" alt="Barangay Kaong seal" />
+                <div class="heading">
+                  <div class="republic">Republic of the Philippines<br />Province of Cavite<br />Municipality of Silang</div>
+                  <div class="barangay">BARANGAY KAONG</div>
+                  <div class="office">OFFICE OF THE SANGGUNIANG BARANGAY</div>
                 </div>
+                <div class="header-space" aria-hidden="true"></div>
+              </header>
+              <h1>${docName}</h1>
+              <div class="salutation">To Whom It May Concern:</div>
+              <p class="body-copy">
+                This is to certify that <span class="line-value">${residentName}</span>,
+                <span class="line-value">${age}</span> years of age, ${civilStatus},
+                Filipino, resident of Sitio <span class="line-value">${residentAddress}</span>,
+                Barangay Kaong, Silang, Cavite, is a law-abiding citizen and is issued this
+                certification upon request for <span class="line-value">${purpose}</span>.
+              </p>
+              <p class="body-copy">
+                Issued this <span class="line-value">${today.getDate()}</span> day of
+                <span class="line-value">${today.toLocaleDateString('en-PH', { month: 'long', year: 'numeric' })}</span> at the Office of the Sangguniang
+                Barangay, Kaong, Silang, Cavite.
+              </p>
+              <section class="purpose-list" aria-label="Purpose">
+                ${purposeChecklist}
+              </section>
+              <section class="signing-area">
+                <div>
+                  <div class="thumbs"><div class="thumb-box"></div><div class="thumb-box"></div></div>
+                  <div class="thumb-label">THUMB MARKS</div>
+                  <div class="signature-line">Signature over Printed Name</div>
+                </div>
+                <div>
+                  <div class="signature-line"><span class="signatory-name">________________________</span><br /><span class="signatory-title">Barangay Secretary</span></div>
+                  <div class="signature-line" style="margin-top: 12mm"><span class="signatory-name">________________________</span><br /><span class="signatory-title">Punong Barangay</span></div>
+                </div>
+              </section>
+              <div class="control"><strong>Control No.:</strong> ${controlNumber}</div>
+              <div class="validity">
+                <p>Note: Any mark, erasure or alteration of any entry may invalidate this certification.</p>
+                <p>This certification expires six (6) months after the date of issue.</p>
+                <strong>NOT valid without the official seal and authorized signatures.</strong>
               </div>
+              <div class="seal-box">OFFICIAL<br />SEAL</div>
             </div>
-
-            <div class="footer">
-              <div>Resident Document Confirmation</div>
-              <div class="seal">APPROVED</div>
-            </div>
-          </div>
+          </main>
+          <p class="notice">Generated ${currentDate} from the Barangay Kaong Portal. This preview requires review, official seal, and authorized signatures before use.</p>
         </body>
       </html>
     `);
     printableWindow.document.close();
     printableWindow.focus();
-    setTimeout(() => printableWindow.print(), 500);
+    setTimeout(() => {
+      if (!printableWindow.closed) printableWindow.print();
+    }, 750);
   };
 
   return (
