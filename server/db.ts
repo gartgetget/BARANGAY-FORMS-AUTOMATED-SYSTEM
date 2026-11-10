@@ -2,7 +2,7 @@ import { MongoClient, Db, Collection, Document as MongoDocument, FindOneAndUpdat
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import bcrypt from 'bcryptjs';
 
-export const MONGODB_URI = process.env.MONGODB_URI;
+export const MONGODB_URI = process.env.MONGODB_URI || process.env.DATABASE_URI;
 export const DB_NAME = process.env.MONGODB_DB_NAME || 'kaong_system';
 
 export const COLLECTIONS = {
