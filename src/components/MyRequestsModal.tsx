@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { RequestItem, Language } from '../types.ts';
-import { deleteRequest, deleteRequests, fetchMyRequests } from '../api.ts';
+import React, { useEffect, useRef, useState } from 'react';
+import { RequestItem, Language, User } from '../types.ts';
+import { deleteRequest, deleteRequests, fetchCurrentUser, fetchMyRequests } from '../api.ts';
 import barangayLogo from '../assets/images/logo.png';
 import { 
   X, 
@@ -29,16 +29,20 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
 }) => {
   const isFil = language === 'fil';
   const [requests, setRequests] = useState<RequestItem[]>([]);
+  const [residentProfile, setResidentProfile] = useState<User | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const profileRequest = useRef<Promise<User | null> | null>(null);
 
   const loadRequests = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const data = await fetchMyRequests();
+      if (!profileRequest.current) profileRequest.current = fetchCurrentUser();
+      const [data, profile] = await Promise.all([fetchMyRequests(), profileRequest.current]);
       setRequests(data);
+      setResidentProfile(profile);
       setSelectedIds(prev => prev.filter(id => data.some(req => req.id === id)));
       setRefreshError(null);
     } catch (err) {
@@ -95,7 +99,10 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
     if (!isOpen) return;
     void loadRequests();
     const intervalId = window.setInterval(() => void loadRequests(true), 15000);
-    return () => window.clearInterval(intervalId);
+    return () => {
+      window.clearInterval(intervalId);
+      profileRequest.current = null;
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -148,9 +155,11 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
         "'": '&#39;',
       })[character] || character);
     const docName = escapeHtml(request.document_name || 'Barangay Certificate');
-    const residentName = escapeHtml(request.requester_name || '________________________________');
-    const residentAddress = escapeHtml(request.requester_address || '________________________________');
-    const civilStatus = escapeHtml(request.requester_civil_status || '________________');
+    const requesterBirthdate = request.requester_birthdate || residentProfile?.birthdate;
+    const residentName = escapeHtml(request.requester_name?.trim() || residentProfile?.full_name?.trim() || '________________________________');
+    const residentAddress = escapeHtml(request.requester_address?.trim() || residentProfile?.address_purok?.trim() || '________________________________');
+    const civilStatus = escapeHtml(request.requester_civil_status?.trim() || residentProfile?.civil_status?.trim() || '________________');
+    const contactNumber = escapeHtml(request.notification_contact?.trim() || residentProfile?.contact_number?.trim() || '________________');
     const purpose = escapeHtml(request.purpose || '________________________________');
     const controlNumber = escapeHtml(request.tracking_number);
     const printableWindow = window.open('', '_blank', 'width=900,height=700');
@@ -162,9 +171,9 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
       month: 'long',
       day: 'numeric',
     });
-    const age = request.requester_birthdate
+    const age = requesterBirthdate
       ? (() => {
-          const birthdate = new Date(request.requester_birthdate);
+          const birthdate = new Date(requesterBirthdate);
           let years = today.getFullYear() - birthdate.getFullYear();
           const birthdayHasPassed =
             today.getMonth() > birthdate.getMonth() ||
@@ -173,6 +182,94 @@ export const MyRequestsModal: React.FC<MyRequestsModalProps> = ({
           return Number.isFinite(years) && years >= 0 ? String(years) : '_____';
         })()
       : '_____';
+
+    if (request.document_name?.trim().toLowerCase() === 'barangay id card') {
+      const isPortraitImage = (upload: NonNullable<RequestItem['uploads']>[number]) =>
+        ['image/jpeg', 'image/png', 'image/webp'].includes(upload.file_type || '') &&
+        upload.file_url.startsWith(`data:${upload.file_type};base64,`);
+      const portraitUpload = request.uploads?.find(
+        (upload) => upload.upload_type === 'valid_id' && isPortraitImage(upload)
+      ) || request.uploads?.find(isPortraitImage);
+      const portrait = portraitUpload
+        ? `<img class="portrait" src="${escapeHtml(portraitUpload.file_url)}" alt="Resident photo" />`
+        : `<div class="portrait-placeholder">PHOTO</div>`;
+      const birthdate = requesterBirthdate
+        ? escapeHtml(new Date(requesterBirthdate).toLocaleDateString('en-PH'))
+        : '________________';
+
+      printableWindow.document.title = `${docName} - Barangay Kaong`;
+      printableWindow.document.write(`
+        <!doctype html>
+        <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>${docName} - Barangay Kaong</title>
+            <style>
+              @page { size: A4 portrait; margin: 0; }
+              * { box-sizing: border-box; }
+              html, body { margin: 0; width: 210mm; min-height: 297mm; }
+              body { display: grid; place-items: center; color: #17251d; font-family: Arial, sans-serif; }
+              .id-card { width: 85.6mm; height: 54mm; overflow: hidden; border: .6mm solid #1d5b3b; border-radius: 2.5mm; background: #fff; display: flex; flex-direction: column; }
+              .card-header { height: 13mm; flex: 0 0 13mm; display: flex; align-items: center; gap: 2mm; padding: 1.5mm 2mm; color: #fff; background: #17613e; }
+              .logo { width: 9mm; height: 9mm; object-fit: contain; background: #fff; border-radius: 50%; }
+              .heading { flex: 1; text-align: center; line-height: 1.25; }
+              .republic { font-size: 5pt; }
+              .barangay { margin-top: .5mm; font-size: 8pt; font-weight: 800; }
+              .card-title { font-size: 5.5pt; font-weight: 700; letter-spacing: .3px; }
+              .card-body { flex: 1; display: flex; gap: 2mm; padding: 2mm; min-height: 0; }
+              .portrait, .portrait-placeholder { width: 19mm; height: 26mm; flex: 0 0 19mm; border: .3mm solid #9aab9e; object-fit: cover; background: #edf2ee; }
+              .portrait-placeholder { display: grid; place-items: center; color: #647568; font-size: 6pt; }
+              .details { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1.1mm; }
+              .field-label { color: #617267; font-size: 4.5pt; font-weight: 700; text-transform: uppercase; }
+              .field-value { margin-top: .3mm; overflow-wrap: anywhere; font-size: 6.5pt; font-weight: 700; line-height: 1.15; }
+              .name { font-size: 8pt; text-transform: uppercase; }
+              .secondary { display: grid; grid-template-columns: 1fr 1fr; gap: 1mm; }
+              .contact { margin-top: -.3mm; }
+              .card-footer { min-height: 7mm; display: flex; justify-content: space-between; align-items: center; gap: 1mm; padding: 1mm 2mm; border-top: .3mm solid #d5dfd8; }
+              .control { font-size: 5pt; font-weight: 700; }
+              .validity { color: #9f2828; text-align: right; font-size: 4.2pt; font-weight: 800; }
+              @media print { body { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+            </style>
+          </head>
+          <body>
+            <main class="id-card" aria-label="Barangay resident ID card preview">
+              <header class="card-header">
+                <img class="logo" src="${barangayLogo}" alt="Barangay Kaong seal" />
+                <div class="heading">
+                  <div class="republic">REPUBLIC OF THE PHILIPPINES | MUNICIPALITY OF SILANG</div>
+                  <div class="barangay">BARANGAY KAONG</div>
+                  <div class="card-title">RESIDENT IDENTIFICATION CARD</div>
+                </div>
+              </header>
+              <section class="card-body">
+                ${portrait}
+                <div class="details">
+                  <div><div class="field-label">Full name</div><div class="field-value name">${residentName}</div></div>
+                  <div><div class="field-label">Address</div><div class="field-value">${residentAddress}</div></div>
+                  <div class="secondary">
+                    <div><div class="field-label">Date of birth</div><div class="field-value">${birthdate}</div></div>
+                    <div><div class="field-label">Age / status</div><div class="field-value">${age} / ${civilStatus}</div></div>
+                  </div>
+                  <div class="contact"><div class="field-label">Contact</div><div class="field-value">${contactNumber}</div></div>
+                </div>
+              </section>
+              <footer class="card-footer">
+                <div class="control">ID No. ${controlNumber}</div>
+                <div class="validity">PREVIEW - NOT VALID UNTIL SIGNED AND SEALED</div>
+              </footer>
+            </main>
+          </body>
+        </html>
+      `);
+      printableWindow.document.close();
+      printableWindow.focus();
+      setTimeout(() => {
+        if (!printableWindow.closed) printableWindow.print();
+      }, 750);
+      return;
+    }
+
     const purposeOptions = [
       'LOCAL EMPLOYMENT',
       'SENIOR CITIZEN REQUIREMENT',

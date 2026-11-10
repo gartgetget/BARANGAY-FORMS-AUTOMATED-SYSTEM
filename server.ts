@@ -626,6 +626,10 @@ async function createApp() {
         .find({ user_id: userId })
         .sort({ _id: -1 })
         .toArray();
+      const resident = await col(COLLECTIONS.users).findOne(
+        { _id: userId },
+        { projection: { full_name: 1, address_purok: 1, birthdate: 1, civil_status: 1 } }
+      );
 
       const fullRequests = [];
       for (const r of userRequests) {
@@ -644,6 +648,10 @@ async function createApp() {
 
         fullRequests.push({
           ...toApp(r),
+          requester_name: r.requester_name?.trim() || resident?.full_name,
+          requester_address: r.requester_address?.trim() || resident?.address_purok,
+          requester_birthdate: r.requester_birthdate || resident?.birthdate,
+          requester_civil_status: r.requester_civil_status?.trim() || resident?.civil_status,
           document_name: document?.name,
           document_tagalog_name: document?.tagalog_name,
           processing_fee: effectiveDocumentFee(document),

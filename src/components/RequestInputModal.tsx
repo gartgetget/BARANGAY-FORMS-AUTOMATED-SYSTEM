@@ -954,15 +954,15 @@ export const RequestInputModal: React.FC<RequestInputModalProps> = ({
               {/* Tracking Code Box */}
               <div className="p-4 sm:p-5 bg-slate-50 border border-slate-200 rounded-2xl max-w-md mx-auto text-center space-y-2">
                 <div className="text-xs text-slate-500 font-medium">
-                  {isFil ? 'Ang Iyong Tracking Code:' : 'Your Tracking Code:'}
+                  {isFil ? 'Request ID Mo:' : 'Your Request ID:'}
                 </div>
                 <div className="flex items-center justify-center gap-2">
                   <span className="text-xl sm:text-2xl font-mono font-extrabold text-emerald-900 tracking-wider">
-                    {createdReceipt.tracking_number}
+                    {createdReceipt.id}
                   </span>
                   <button
                     type="button"
-                    onClick={() => copyToClipboard(createdReceipt.tracking_number)}
+                    onClick={() => copyToClipboard(String(createdReceipt.id))}
                     className="p-1.5 text-slate-400 hover:text-emerald-800 rounded-lg hover:bg-slate-200 transition-colors"
                     title="Kopyahin ang code"
                   >
