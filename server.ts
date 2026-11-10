@@ -116,7 +116,7 @@ async function createApp() {
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
   app.use('/api', async (_req: Request, res: Response, next: NextFunction) => {
-    if (!process.env.MONGODB_URI?.trim()) {
+    if (!process.env.MONGODB_URI?.trim() && !process.env.DATABASE_URI?.trim()) {
       return res.status(503).json({
         error: 'Server setup incomplete: add MONGODB_URI to the Vercel environment variables.',
       });
