@@ -92,13 +92,13 @@ const statusBadgeClass = (status: string): string => {
 };
 
 const REQUEST_STATUS_CHART_COLORS: Record<string, string> = {
-  Submitted: '#f59e0b',
-  'Under Review': '#3b82f6',
-  'Needs Correction': '#f97316',
-  Approved: '#22c55e',
-  'Ready for Pickup': '#8b5cf6',
-  Released: '#10b981',
-  Rejected: '#ef4444',
+  Submitted: '#c49a45',
+  'Under Review': '#5f8f87',
+  'Needs Correction': '#c77a4a',
+  Approved: '#75a889',
+  'Ready for Pickup': '#398875',
+  Released: '#176b53',
+  Rejected: '#b86b68',
 };
 
 export const StatusBadge: React.FC<{ status: string; language: Language }> = ({ status, language }) => (
@@ -453,7 +453,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language, 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-start justify-between gap-2">
             <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{isFil ? 'Mga Kahilingan Ngayon' : "Today's Requests"}</div>
-            <CalendarDays className="h-4 w-4 shrink-0 text-violet-600" />
+            <CalendarDays className="h-4 w-4 shrink-0 text-emerald-700" />
           </div>
           <div className="mt-2 text-2xl font-extrabold tabular-nums text-slate-900">{todayRequestCount}</div>
           <div className="mt-1 text-[10px] text-slate-400">{new Date().toLocaleDateString()}</div>
@@ -461,7 +461,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language, 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-start justify-between gap-2">
             <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{isFil ? 'Kabuuang Kahilingan' : 'Total Requests'}</div>
-            <Inbox className="h-4 w-4 shrink-0 text-blue-600" />
+            <Inbox className="h-4 w-4 shrink-0 text-teal-700" />
           </div>
           <div className="mt-2 text-2xl font-extrabold tabular-nums text-slate-900">{requests.length}</div>
           <div className="mt-1 text-[10px] text-slate-400">{isFil ? 'Lahat ng status' : 'All statuses'}</div>
@@ -493,8 +493,8 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language, 
             <p className="mt-1 text-[10px] text-slate-400">{dashboardYear - 1} {isFil ? 'kumpara sa' : 'compared with'} {dashboardYear}</p>
           </div>
           <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-500">
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-violet-200" />{dashboardYear - 1}</span>
-            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-violet-600" />{dashboardYear}</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-emerald-200" />{dashboardYear - 1}</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-emerald-700" />{dashboardYear}</span>
           </div>
         </div>
         <div className="grid grid-cols-12 gap-1 sm:gap-2">
@@ -503,12 +503,12 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language, 
               <div className="flex h-36 w-full items-end justify-center gap-0.5 border-b border-slate-200 sm:gap-1">
                 <div
                   title={`${dashboardYear - 1}: ${month.previousYear}`}
-                  className="w-2 rounded-t bg-violet-200 transition-all sm:w-3"
+                  className="w-2 rounded-t bg-emerald-200 transition-all sm:w-3"
                   style={{ height: month.previousYear ? `${Math.max(5, (month.previousYear / maxMonthlyRequests) * 100)}%` : '0%' }}
                 />
                 <div
                   title={`${dashboardYear}: ${month.currentYear}`}
-                  className="w-2 rounded-t bg-violet-600 transition-all sm:w-3"
+                  className="w-2 rounded-t bg-emerald-700 transition-all sm:w-3"
                   style={{ height: month.currentYear ? `${Math.max(5, (month.currentYear / maxMonthlyRequests) * 100)}%` : '0%' }}
                 />
               </div>
