@@ -113,6 +113,18 @@ html.dark ::selection {
   background-color: #10213a;
 }
 
+.dark .auth-modal input,
+.dark .auth-modal input:focus {
+  background-color: #0d1b2e;
+  color: #f4f6f8;
+  caret-color: #f4f6f8;
+}
+
+.dark .auth-modal input::placeholder {
+  color: #a9b6c7;
+  opacity: 1;
+}
+
 .dark img.bg-white {
   background-color: #ffffff;
 }
