@@ -22,10 +22,12 @@ import {
   FileDown,
   Download,
   ChevronDown,
+  MoreHorizontal,
 } from 'lucide-react';
 
 interface AdminRequestsViewProps {
   language: Language;
+  showDashboard?: boolean;
 }
 
 const ALL_STATUSES = ['Submitted', 'Under Review', 'Needs Correction', 'Approved', 'Ready for Pickup', 'Released', 'Rejected'] as const;
@@ -55,6 +57,7 @@ const statusLabel = (status: string, lang: Language): string => {
 
 const toDateKey = (value?: string | null): string => {
   if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -64,8 +67,15 @@ const toDateKey = (value?: string | null): string => {
 
 const formatReportDate = (value?: string | null): string => {
   if (!value) return '—';
-  const date = new Date(value);
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value);
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+};
+
+const getTodayDateKey = (): string => {
+  const date = new Date();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
 };
 
 const statusBadgeClass = (status: string): string => {
@@ -81,13 +91,76 @@ const statusBadgeClass = (status: string): string => {
   }
 };
 
+const REQUEST_STATUS_CHART_COLORS: Record<string, string> = {
+  Submitted: '#f59e0b',
+  'Under Review': '#3b82f6',
+  'Needs Correction': '#f97316',
+  Approved: '#22c55e',
+  'Ready for Pickup': '#8b5cf6',
+  Released: '#10b981',
+  Rejected: '#ef4444',
+};
+
 export const StatusBadge: React.FC<{ status: string; language: Language }> = ({ status, language }) => (
   <span className={`text-[11px] font-bold px-2 py-0.5 rounded border whitespace-nowrap ${statusBadgeClass(status)}`}>
     {statusLabel(status, language)}
   </span>
 );
 
-export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }) => {
+interface RequestActionsMenuProps {
+  isOpen: boolean;
+  isFil: boolean;
+  canEditReleaseDate: boolean;
+  onToggle: () => void;
+  onHandle: () => void;
+  onEditReleaseDate: () => void;
+}
+
+const RequestActionsMenu: React.FC<RequestActionsMenuProps> = ({
+  isOpen,
+  isFil,
+  canEditReleaseDate,
+  onToggle,
+  onHandle,
+  onEditReleaseDate,
+}) => (
+  <div className="flex flex-col items-end gap-1">
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={isFil ? 'Mga aksyon sa kahilingan' : 'Request actions'}
+      aria-haspopup="menu"
+      aria-expanded={isOpen}
+      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50"
+    >
+      <MoreHorizontal className="h-5 w-5" />
+    </button>
+    {isOpen && (
+      <div role="menu" className="flex w-36 flex-col gap-1 rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+        {canEditReleaseDate && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={onEditReleaseDate}
+            className="w-full rounded-md px-2 py-2 text-left text-xs font-semibold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800"
+          >
+            {isFil ? 'I-edit ang Petsa ng Pag-release' : 'Edit Release Date'}
+          </button>
+        )}
+        <button
+          type="button"
+          role="menuitem"
+          onClick={onHandle}
+          className="w-full rounded-md px-2 py-2 text-left text-xs font-semibold text-slate-700 transition-colors hover:bg-emerald-50 hover:text-emerald-800"
+        >
+          {isFil ? 'I-handle' : 'Handle'}
+        </button>
+      </div>
+    )}
+  </div>
+);
+
+export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language, showDashboard = false }) => {
   const isFil = language === 'fil';
   const [requests, setRequests] = useState<AdminRequestItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -95,6 +168,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [handlingRequest, setHandlingRequest] = useState<AdminRequestItem | null>(null);
+  const [openActionMenuId, setOpenActionMenuId] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [smsNotice, setSmsNotice] = useState<string | null>(null);
   const [dateField, setDateField] = useState<'created_at' | 'released_at'>('created_at');
@@ -147,6 +221,70 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
     }
     return byStatus;
   }, [requests]);
+
+  const dashboardYear = new Date().getFullYear();
+  const monthlyRequestData = useMemo(() => {
+    const months = Array.from({ length: 12 }, () => ({ previousYear: 0, currentYear: 0 }));
+    for (const request of requests) {
+      const date = new Date(request.created_at);
+      if (Number.isNaN(date.getTime())) continue;
+      const bucket = months[date.getMonth()];
+      if (date.getFullYear() === dashboardYear) bucket.currentYear += 1;
+      if (date.getFullYear() === dashboardYear - 1) bucket.previousYear += 1;
+    }
+
+    return months.map((month, index) => ({
+      ...month,
+      label: new Intl.DateTimeFormat(isFil ? 'fil-PH' : 'en-US', { month: 'short' })
+        .format(new Date(dashboardYear, index, 1)),
+    }));
+  }, [requests, dashboardYear, isFil]);
+
+  const topRequestedDocuments = useMemo(() => {
+    const grouped = new Map<string, { name: string; count: number; statuses: Record<string, number> }>();
+    for (const request of requests) {
+      const name = request.document_name || (isFil ? 'Hindi tinukoy' : 'Unspecified document');
+      const key = `${request.document_id}:${name}`;
+      const item = grouped.get(key) || { name, count: 0, statuses: {} };
+      item.count += 1;
+      item.statuses[request.status] = (item.statuses[request.status] || 0) + 1;
+      grouped.set(key, item);
+    }
+
+    return Array.from(grouped.values())
+      .map((item) => ({
+        ...item,
+        commonStatus: Object.entries(item.statuses).sort((a, b) => b[1] - a[1])[0]?.[0] || '',
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+  }, [requests, isFil]);
+
+  const statusBreakdown = useMemo(() => ALL_STATUSES
+    .map((status) => ({
+      status,
+      count: counts[status] || 0,
+      color: REQUEST_STATUS_CHART_COLORS[status],
+    }))
+    .filter((item) => item.count > 0), [counts]);
+
+  const todayRequestCount = requests.filter((request) => toDateKey(request.created_at) === getTodayDateKey()).length;
+  const currentMonthKey = getTodayDateKey().slice(0, 7);
+  const releasedThisMonthCount = requests.filter((request) =>
+    request.status === 'Released' && toDateKey(request.released_at).slice(0, 7) === currentMonthKey
+  ).length;
+  const maxMonthlyRequests = Math.max(
+    1,
+    ...monthlyRequestData.flatMap((month) => [month.previousYear, month.currentYear])
+  );
+  const donutCircumference = 2 * Math.PI * 42;
+  let donutOffset = 0;
+  const statusDonutSegments = statusBreakdown.map((item) => {
+    const length = (item.count / Math.max(requests.length, 1)) * donutCircumference;
+    const segment = { ...item, length, offset: donutOffset };
+    donutOffset += length;
+    return segment;
+  });
 
   const handleDeleteSelected = async () => {
     if (selectedIds.length === 0) return;
@@ -282,69 +420,190 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
 
   return (
     <div className="space-y-6">
-      {/* Admin Banner */}
-      <div className="bg-emerald-950 text-white rounded-3xl p-6 sm:p-8">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="min-w-0">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-800 text-emerald-200 text-xs font-bold mb-3">
-              <MonitorPlay className="w-4 h-4" />
-              <span>{isFil ? 'Pamamahala ng Kahilingan' : 'Request Management'}</span>
+      {showDashboard && (
+        <>
+      {error && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-700">
+          {error}
+        </div>
+      )}
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div className="min-w-0">
+          <div className="mb-1 inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+            <MonitorPlay className="h-3.5 w-3.5" />
+            {isFil ? 'Pamamahala ng Kahilingan' : 'Staff & Admin Overview'}
+          </div>
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">
+            {isFil ? 'Dashboard ng mga Kahilingan' : 'Request Dashboard'}
+          </h2>
+          <p className="mt-1 text-xs text-slate-500">
+            {isFil ? 'Buod ng mga kahilingan, dokumento, at kasalukuyang status.' : 'Overview of resident requests, requested documents, and current status.'}
+          </p>
+        </div>
+        <button
+          onClick={loadRequests}
+          className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:self-center"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <span>{isFil ? 'I-refresh' : 'Refresh'}</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{isFil ? 'Mga Kahilingan Ngayon' : "Today's Requests"}</div>
+            <CalendarDays className="h-4 w-4 shrink-0 text-violet-600" />
+          </div>
+          <div className="mt-2 text-2xl font-extrabold tabular-nums text-slate-900">{todayRequestCount}</div>
+          <div className="mt-1 text-[10px] text-slate-400">{new Date().toLocaleDateString()}</div>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{isFil ? 'Kabuuang Kahilingan' : 'Total Requests'}</div>
+            <Inbox className="h-4 w-4 shrink-0 text-blue-600" />
+          </div>
+          <div className="mt-2 text-2xl font-extrabold tabular-nums text-slate-900">{requests.length}</div>
+          <div className="mt-1 text-[10px] text-slate-400">{isFil ? 'Lahat ng status' : 'All statuses'}</div>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{isFil ? 'Naghihintay ng Review' : 'Waiting for Review'}</div>
+            <Clock className="h-4 w-4 shrink-0 text-amber-600" />
+          </div>
+          <div className="mt-2 text-2xl font-extrabold tabular-nums text-slate-900">
+            {(counts.Submitted || 0) + (counts['Under Review'] || 0)}
+          </div>
+          <div className="mt-1 text-[10px] text-slate-400">{isFil ? 'Submitted o sinusuri' : 'Submitted or under review'}</div>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{isFil ? 'Na-release Ngayong Buwan' : 'Released This Month'}</div>
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+          </div>
+          <div className="mt-2 text-2xl font-extrabold tabular-nums text-slate-900">{releasedThisMonthCount}</div>
+          <div className="mt-1 text-[10px] text-slate-400">{isFil ? 'Batay sa petsa ng release' : 'Based on release date'}</div>
+        </div>
+      </div>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">{isFil ? 'Mga Kahilingan Bawat Buwan' : 'Monthly Requests'}</h3>
+            <p className="mt-1 text-[10px] text-slate-400">{dashboardYear - 1} {isFil ? 'kumpara sa' : 'compared with'} {dashboardYear}</p>
+          </div>
+          <div className="flex items-center gap-3 text-[10px] font-semibold text-slate-500">
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-violet-200" />{dashboardYear - 1}</span>
+            <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-violet-600" />{dashboardYear}</span>
+          </div>
+        </div>
+        <div className="grid grid-cols-12 gap-1 sm:gap-2">
+          {monthlyRequestData.map((month) => (
+            <div key={month.label} className="flex min-w-0 flex-col items-center">
+              <div className="flex h-36 w-full items-end justify-center gap-0.5 border-b border-slate-200 sm:gap-1">
+                <div
+                  title={`${dashboardYear - 1}: ${month.previousYear}`}
+                  className="w-2 rounded-t bg-violet-200 transition-all sm:w-3"
+                  style={{ height: month.previousYear ? `${Math.max(5, (month.previousYear / maxMonthlyRequests) * 100)}%` : '0%' }}
+                />
+                <div
+                  title={`${dashboardYear}: ${month.currentYear}`}
+                  className="w-2 rounded-t bg-violet-600 transition-all sm:w-3"
+                  style={{ height: month.currentYear ? `${Math.max(5, (month.currentYear / maxMonthlyRequests) * 100)}%` : '0%' }}
+                />
+              </div>
+              <span className="mt-1 text-[8px] text-slate-400 sm:text-[10px]">{month.label}</span>
             </div>
-            <h2 className="text-xl sm:text-3xl font-bold tracking-tight">
-              {isFil ? 'Pamamahala at Pagmonitor ng mga Kahilingan ng Dokumento' : 'Manage & Monitor All Document Requests'}
-            </h2>
-            <p className="text-sm text-emerald-200 mt-2 max-w-2xl leading-relaxed">
-              {isFil
-                ? 'Ipinapakita rito ang lahat ng kahilingan mula sa mga residente ayon sa FIFO na pila. Buksan ang bawat kahilingan upang suriin ang na-upload na mga ID at dokumento, at i-update ang status kasama ang inyong puna.'
-                : 'All resident document requests are queued first-come, first-served. Open a request to inspect uploaded IDs and requirements, then update its status with official remarks.'}
-            </p>
-          </div>
-          <button
-            onClick={loadRequests}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-800 text-emerald-100 text-xs font-bold border border-emerald-700/60 transition-colors shrink-0 self-start"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            <span>{isFil ? 'I-refresh' : 'Refresh'}</span>
-          </button>
+          ))}
         </div>
-      </div>
+      </section>
 
-      {/* Stats Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-            <Inbox className="w-3.5 h-3.5 text-emerald-700" />
-            {isFil ? 'Lahat ng Kahilingan' : 'Total Requests'}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 xl:col-span-3">
+          <div className="mb-4">
+            <h3 className="text-sm font-bold text-slate-900">{isFil ? 'Pinakamaraming Hinihinging Dokumento' : 'Top Requested Documents'}</h3>
+            <p className="mt-1 text-[10px] text-slate-400">{isFil ? 'Batay sa kabuuang kahilingan' : 'Ranked by total requests'}</p>
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">{requests.length}</div>
-        </div>
-        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-amber-600" />
-            {isFil ? 'Naghihintay / Sinusuri' : 'Waiting / In Review'}
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">
-            {(counts['Submitted'] || 0) + (counts['Under Review'] || 0)}
-          </div>
-        </div>
-        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-            <AlertCircle className="w-3.5 h-3.5 text-orange-600" />
-            {isFil ? 'May Sasaklain' : 'Needs Correction'}
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">{counts['Needs Correction'] || 0}</div>
-        </div>
-        <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            {isFil ? 'Handa / Nabinigay' : 'Ready / Released'}
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 tabular-nums mt-1">
-            {(counts['Approved'] || 0) + (counts['Ready for Pickup'] || 0) + (counts['Released'] || 0)}
-          </div>
-        </div>
-      </div>
+          {topRequestedDocuments.length === 0 ? (
+            <p className="py-8 text-center text-xs text-slate-400">{isFil ? 'Wala pang datos ng kahilingan.' : 'No request data yet.'}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[430px] text-left text-[10px]">
+                <thead className="text-slate-400">
+                  <tr className="border-b border-slate-100">
+                    <th className="py-2 pr-3 font-semibold">{isFil ? 'Dokumento' : 'Document'}</th>
+                    <th className="px-2 py-2 font-semibold">{isFil ? 'Karaniwang Status' : 'Common Status'}</th>
+                    <th className="px-2 py-2 text-right font-semibold">{isFil ? 'Bilang' : 'Requests'}</th>
+                    <th className="py-2 pl-2 text-right font-semibold">{isFil ? 'Bahagi' : 'Share'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topRequestedDocuments.map((document) => {
+                    const share = requests.length ? Math.round((document.count / requests.length) * 100) : 0;
+                    return (
+                      <tr key={document.name} className="border-b border-slate-50 last:border-0">
+                        <td className="max-w-[150px] truncate py-2.5 pr-3 font-semibold text-slate-800">{document.name}</td>
+                        <td className="px-2 py-2.5 text-slate-500">{statusLabel(document.commonStatus, language)}</td>
+                        <td className="px-2 py-2.5 text-right font-semibold tabular-nums text-slate-700">{document.count}</td>
+                        <td className="py-2.5 pl-2 text-right tabular-nums text-slate-500">{share}%</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 xl:col-span-2">
+          <div className="mb-4">
+            <h3 className="text-sm font-bold text-slate-900">{isFil ? 'Paghahati ng Status' : 'Request Status Breakdown'}</h3>
+            <p className="mt-1 text-[10px] text-slate-400">{isFil ? 'Lahat ng kasalukuyang kahilingan' : 'All current requests'}</p>
+          </div>
+          <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
+            <div className="relative h-36 w-36 shrink-0" role="img" aria-label={isFil ? 'Tsart ng status ng kahilingan' : 'Request status chart'}>
+              <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
+                <circle cx="60" cy="60" r="42" fill="none" stroke="#e2e8f0" strokeWidth="16" />
+                {statusDonutSegments.map((segment) => (
+                  <circle
+                    key={segment.status}
+                    cx="60"
+                    cy="60"
+                    r="42"
+                    fill="none"
+                    stroke={segment.color}
+                    strokeWidth="16"
+                    strokeDasharray={`${segment.length} ${donutCircumference - segment.length}`}
+                    strokeDashoffset={-segment.offset}
+                  />
+                ))}
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-xl font-extrabold tabular-nums text-slate-900">{requests.length}</span>
+                <span className="text-[9px] text-slate-400">{isFil ? 'Kahilingan' : 'Requests'}</span>
+              </div>
+            </div>
+            <div className="grid w-full grid-cols-1 gap-x-3 gap-y-2 sm:max-w-[190px]">
+              {statusBreakdown.length === 0 ? (
+                <p className="text-center text-xs text-slate-400">{isFil ? 'Wala pang datos.' : 'No data yet.'}</p>
+              ) : statusBreakdown.map((item) => (
+                <div key={item.status} className="flex items-center justify-between gap-2 text-[10px]">
+                  <span className="flex min-w-0 items-center gap-1.5 text-slate-600">
+                    <span className="h-2 w-2 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
+                    <span className="truncate">{statusLabel(item.status, language)}</span>
+                  </span>
+                  <span className="font-bold tabular-nums text-slate-800">{item.count}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+        </>
+      )}
+
+      {!showDashboard && (
+        <>
       {/* Filters */}
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -608,12 +867,20 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
                       </td>
                       <td className="px-4 py-3"><StatusBadge status={req.status} language={language} /></td>
                       <td className="px-4 py-3 text-right">
-                        <button
-                          onClick={() => setHandlingRequest(req)}
-                          className="px-3 py-1.5 bg-emerald-800 hover:bg-emerald-900 text-white text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap"
-                        >
-                          {isFil ? 'I-handle' : 'Handle'}
-                        </button>
+                        <RequestActionsMenu
+                          isOpen={openActionMenuId === req.id}
+                          isFil={isFil}
+                          canEditReleaseDate={req.status === 'Released'}
+                          onToggle={() => setOpenActionMenuId(openActionMenuId === req.id ? null : req.id)}
+                          onHandle={() => {
+                            setOpenActionMenuId(null);
+                            setHandlingRequest(req);
+                          }}
+                          onEditReleaseDate={() => {
+                            setOpenActionMenuId(null);
+                            setHandlingRequest(req);
+                          }}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -661,13 +928,22 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
                   </div>
                 </div>
 
-                <button
-                  onClick={() => setHandlingRequest(req)}
-                  className="w-full py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>{isFil ? 'Buksan at I-handle' : 'Open & Handle'}</span>
-                </button>
+                <div className="flex justify-end">
+                  <RequestActionsMenu
+                    isOpen={openActionMenuId === req.id}
+                    isFil={isFil}
+                    canEditReleaseDate={req.status === 'Released'}
+                    onToggle={() => setOpenActionMenuId(openActionMenuId === req.id ? null : req.id)}
+                    onHandle={() => {
+                      setOpenActionMenuId(null);
+                      setHandlingRequest(req);
+                    }}
+                    onEditReleaseDate={() => {
+                      setOpenActionMenuId(null);
+                      setHandlingRequest(req);
+                    }}
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -701,6 +977,8 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language }
           }}
         />
       )}
+        </>
+      )}
     </div>
   );
 };
@@ -726,6 +1004,7 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
   const [paymentVerified, setPaymentVerified] = useState<boolean>(Boolean(request.payment_verified));
   const [idVerified, setIdVerified] = useState<boolean>(Boolean(request.id_verified));
   const [idVerificationRemarks, setIdVerificationRemarks] = useState(request.id_verification_remarks || '');
+  const [releaseDate, setReleaseDate] = useState(toDateKey(request.released_at) || getTodayDateKey());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -771,6 +1050,10 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
 
   const handleSave = async () => {
     setError(null);
+    if (nextStatus === 'Released' && !releaseDate) {
+      setError(isFil ? 'Ilagay ang petsa ng pag-release.' : 'Enter a release date.');
+      return;
+    }
     if ((nextStatus === 'Needs Correction' || nextStatus === 'Rejected') && !remarks.trim()) {
       setError(isFil ? 'Kailangan ng puna kapag "May Kulang" o "Tinanggihan".' : 'Remarks are required for Needs Correction or Rejected.');
       return;
@@ -784,7 +1067,8 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
         remarks.trim(),
         paymentVerified,
         idVerified,
-        idVerificationRemarks.trim()
+        idVerificationRemarks.trim(),
+        nextStatus === 'Released' ? releaseDate : undefined
       );
       onUpdated({
         ...request,
@@ -1015,11 +1299,28 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
               </label>
             </div>
 
+            {(request.status === 'Released' || nextStatus === 'Released') && (
+              <label className="block text-xs font-bold text-slate-700">
+                {isFil ? 'Petsa ng Pag-release' : 'Release Date'}
+                <input
+                  type="date"
+                  required
+                  value={releaseDate}
+                  onChange={(e) => setReleaseDate(e.target.value)}
+                  className="mt-1 w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm focus:border-emerald-600 focus:outline-none"
+                />
+              </label>
+            )}
+
             {isFinalized ? (
               <p className="text-xs text-slate-500 italic">
-                {isFil
-                  ? 'Pinal na ang kahilingang ito (Nabigay o Tinanggihan) at hindi na maibabago.'
-                  : 'This request is finalized (Released or Rejected) and can no longer be changed.'}
+                {request.status === 'Released'
+                  ? (isFil
+                    ? 'Pinal na ang kahilingan; maaari lamang itama ang petsa ng pag-release.'
+                    : 'This request is finalized; you can still correct its release date.')
+                  : (isFil
+                    ? 'Pinal na ang kahilingang ito (Tinanggihan) at hindi na maibabago.'
+                    : 'This request is finalized (Rejected) and can no longer be changed.')}
               </p>
             ) : (
               <>
@@ -1057,25 +1358,34 @@ const AdminHandleModal: React.FC<AdminHandleModalProps> = ({ request, language, 
                     />
                   </div>
                 </div>
-
-                <button
-                  onClick={handleSave}
-                  disabled={
-                    saving ||
-                    (
-                      nextStatus === request.status &&
-                      remarks === (request.staff_remarks || '') &&
-                      paymentVerified === Boolean(request.payment_verified) &&
-                      idVerified === Boolean(request.id_verified) &&
-                      idVerificationRemarks === (request.id_verification_remarks || '')
-                    )
-                  }
-                  className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
-                >
-                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                  <span>{saving ? (isFil ? 'Inililigtas...' : 'Saving...') : (isFil ? 'I-save ang Katayuan' : 'Save Status Update')}</span>
-                </button>
               </>
+            )}
+
+            {(!isFinalized || request.status === 'Released') && (
+              <button
+                onClick={handleSave}
+                disabled={
+                  saving ||
+                  (
+                    nextStatus === request.status &&
+                    remarks === (request.staff_remarks || '') &&
+                    paymentVerified === Boolean(request.payment_verified) &&
+                    idVerified === Boolean(request.id_verified) &&
+                    idVerificationRemarks === (request.id_verification_remarks || '') &&
+                    (nextStatus !== 'Released' || releaseDate === toDateKey(request.released_at))
+                  )
+                }
+                className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
+              >
+                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                <span>
+                  {saving
+                    ? (isFil ? 'Inililigtas...' : 'Saving...')
+                    : request.status === 'Released'
+                      ? (isFil ? 'I-save ang Petsa ng Pag-release' : 'Save Release Date')
+                      : (isFil ? 'I-save ang Katayuan' : 'Save Status Update')}
+                </span>
+              </button>
             )}
           </div>
         </div>

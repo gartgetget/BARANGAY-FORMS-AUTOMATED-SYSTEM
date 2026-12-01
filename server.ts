@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import net from 'net';
 import path from 'path';
+import { randomBytes } from 'crypto';
 import { fileURLToPath } from 'url';
 import 'dotenv/config';
 import {
@@ -21,6 +22,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number.parseInt(process.env.PORT ?? '3000', 10);
+let developmentJwtSecret: string | null = null;
 
 async function findAvailablePort(startPort: number, maxAttempts = 20): Promise<number> {
   const firstPort = Number.isInteger(startPort) && startPort > 0 ? startPort : 3000;
@@ -45,10 +47,12 @@ async function findAvailablePort(startPort: number, maxAttempts = 20): Promise<n
 
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET?.trim();
-  if (!secret) {
-    throw new Error('JWT_SECRET must be configured.');
+  if (secret) return secret;
+  if (process.env.NODE_ENV !== 'production') {
+    developmentJwtSecret ??= randomBytes(32).toString('hex');
+    return developmentJwtSecret;
   }
-  return secret;
+  throw new Error('JWT_SECRET must be configured.');
 }
 
 interface AuthUser {
@@ -116,12 +120,6 @@ async function createApp() {
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
   app.use('/api', async (_req: Request, res: Response, next: NextFunction) => {
-    if (!process.env.MONGODB_URI?.trim() && !process.env.DATABASE_URI?.trim()) {
-      return res.status(503).json({
-        error: 'Server setup incomplete: add MONGODB_URI to the Vercel environment variables.',
-      });
-    }
-
     try {
       await connectDb();
       next();
@@ -185,12 +183,22 @@ async function createApp() {
     try {
       const { full_name, username, email, password, contact_number, address_purok, birthdate, civil_status } = req.body;
 
-      if (!full_name || !username || !email || !password || !contact_number || !address_purok) {
-        return res.status(400).json({ error: 'Please provide full name, username, email, password, contact number, and Purok address.' });
+      if (!full_name || !username || !password || !contact_number || !address_purok) {
+        return res.status(400).json({ error: 'Please provide full name, username, password, contact number, and Purok address.' });
       }
 
       if (password.length < 6) {
         return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+      }
+
+      const normalizedFullName = String(full_name).trim();
+      if (!normalizedFullName || /\d/.test(normalizedFullName)) {
+        return res.status(400).json({ error: 'Legal name must not contain numbers.' });
+      }
+
+      const normalizedContact = String(contact_number).trim();
+      if (!/^\d{1,11}$/.test(normalizedContact)) {
+        return res.status(400).json({ error: 'Mobile number must contain digits only and be no longer than 11 digits.' });
       }
 
       const normalizedUsername = String(username).toLowerCase().trim();
@@ -198,14 +206,18 @@ async function createApp() {
         return res.status(400).json({ error: 'Username must be 3-30 characters using letters, numbers, dots, underscores, or hyphens.' });
       }
 
-      const normalizedEmail = String(email).toLowerCase().trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      const normalizedEmail = typeof email === 'string' && email.trim()
+        ? email.toLowerCase().trim()
+        : undefined;
+      if (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
         return res.status(400).json({ error: 'Please provide a valid email address.' });
       }
 
-      const existingUser = await col(COLLECTIONS.users).findOne({
-        $or: [{ username: normalizedUsername }, { email: normalizedEmail }],
-      });
+      const existingUser = await col(COLLECTIONS.users).findOne(
+        normalizedEmail
+          ? { $or: [{ username: normalizedUsername }, { email: normalizedEmail }] }
+          : { username: normalizedUsername }
+      );
       if (existingUser) {
         return res.status(409).json({ error: 'An account with this username or email already exists.' });
       }
@@ -217,11 +229,11 @@ async function createApp() {
       await col(COLLECTIONS.users).insertOne({
         _id: newId,
         username: normalizedUsername,
-        email: normalizedEmail,
+        ...(normalizedEmail ? { email: normalizedEmail } : {}),
         password_hash: passwordHash,
-        full_name: String(full_name).trim(),
+        full_name: normalizedFullName,
         role: 'resident',
-        contact_number: String(contact_number).trim(),
+        contact_number: normalizedContact,
         address_purok: String(address_purok).trim(),
         birthdate: birthdate || null,
         civil_status: civil_status || 'Single',
@@ -712,7 +724,7 @@ async function createApp() {
           resident_purok: r.requester_address || resident?.address_purok,
           upload_count: uploadCount,
           has_pickup: hasPickup,
-          released_at: releasedAtMap.get(r._id) ?? null,
+          released_at: r.released_at ?? releasedAtMap.get(r._id) ?? null,
         });
       }
 
@@ -752,7 +764,7 @@ async function createApp() {
       return res.json({
         request: {
           ...toApp(record),
-          released_at: releasedEntry?.created_at ?? null,
+          released_at: record.released_at ?? releasedEntry?.created_at ?? null,
           document_name: document?.name,
           document_tagalog_name: document?.tagalog_name,
           processing_fee: effectiveDocumentFee(document),
@@ -845,10 +857,26 @@ async function createApp() {
   // Staff/Admin: Handle a request (update status + remarks)
   app.put('/api/requests/:id/status', authenticateToken, requireStaffOrAdmin, async (req: Request, res: Response) => {
     try {
-      const { status, remarks, payment_verified, id_verified, id_verification_remarks } = req.body;
+      const { status, remarks, payment_verified, id_verified, id_verification_remarks, released_at } = req.body;
 
       if (!status || !ALLOWED_STATUSES.includes(status)) {
         return res.status(400).json({ error: `Invalid status. Must be one of: ${ALLOWED_STATUSES.join(', ')}.` });
+      }
+
+      let normalizedReleaseDate: string | undefined;
+      if (released_at !== undefined) {
+        const parsedReleaseDate = typeof released_at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(released_at)
+          ? new Date(`${released_at}T00:00:00.000Z`)
+          : null;
+        if (
+          status !== 'Released' ||
+          !parsedReleaseDate ||
+          Number.isNaN(parsedReleaseDate.getTime()) ||
+          parsedReleaseDate.toISOString().slice(0, 10) !== released_at
+        ) {
+          return res.status(400).json({ error: 'Release date must be a valid calendar date and can only be set for Released requests.' });
+        }
+        normalizedReleaseDate = released_at;
       }
 
       if ((status === 'Needs Correction' || status === 'Rejected') && !String(remarks || '').trim()) {
@@ -879,7 +907,7 @@ async function createApp() {
           return res.status(409).json({ error: 'A valid ID upload is required before staff can verify the resident.' });
         }
       }
-      if (['Approved', 'Ready for Pickup', 'Released'].includes(status) && !normalizedIdVerified) {
+      if (statusChanged && ['Approved', 'Ready for Pickup', 'Released'].includes(status) && !normalizedIdVerified) {
         return res.status(409).json({ error: 'Verify the resident valid ID before approving this request.' });
       }
       const normalizedPaymentVerified = payment_verified === undefined
@@ -908,6 +936,7 @@ async function createApp() {
             id_verified_at: newlyVerified
               ? now
               : id_verified === false ? null : existing.id_verified_at || null,
+            ...(normalizedReleaseDate ? { released_at: normalizedReleaseDate } : {}),
             updated_at: now,
           }
         }

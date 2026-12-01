@@ -27,10 +27,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   // Register form state
   const [regFullName, setRegFullName] = useState('');
+  const [regFullNameNotice, setRegFullNameNotice] = useState(false);
   const [regUsername, setRegUsername] = useState('');
-  const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regContact, setRegContact] = useState('');
+  const [regContactNotice, setRegContactNotice] = useState(false);
   const [regPurok, setRegPurok] = useState('HANOPOL');
   const [regCivilStatus, setRegCivilStatus] = useState('Single');
 
@@ -59,7 +60,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const data = await register({
         full_name: regFullName,
         username: regUsername,
-        email: regEmail,
         password: regPassword,
         contact_number: regContact,
         address_purok: `${regPurok}, Barangay Kaong`,
@@ -204,11 +204,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="text"
                   required
                   value={regFullName}
-                  onChange={(e) => setRegFullName(e.target.value)}
+                  onChange={(e) => {
+                    setRegFullNameNotice(/[0-9]/.test(e.target.value));
+                    setRegFullName(e.target.value.replace(/[0-9]/g, ''));
+                  }}
                   placeholder="hal. Alex Sample"
                   className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
                 />
               </div>
+              {regFullNameNotice && (
+                <p className="mt-1 text-xs text-amber-700" role="status" aria-live="polite">
+                  {isFil ? 'Hindi puwedeng gumamit ng numero sa legal na pangalan.' : 'Numbers are not allowed in the legal name.'}
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -231,26 +239,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   />
                 </div>
               </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {isFil ? 'Email' : 'Email'}
-                </label>
-                <div className="relative">
-                  <UserIcon className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-                  <input
-                    type="email"
-                    required
-                    value={regEmail}
-                    onChange={(e) => setRegEmail(e.target.value)}
-                    placeholder="maria.santos@kaong.gov.ph"
-                    className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   {isFil ? 'Numero ng Telepono' : 'Mobile Number'}
@@ -260,12 +248,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   <input
                     type="tel"
                     required
+                    inputMode="numeric"
+                    maxLength={11}
+                    pattern="[0-9]{1,11}"
                     value={regContact}
-                    onChange={(e) => setRegContact(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key.length === 1 && !/^[0-9]$/.test(e.key)) {
+                        setRegContactNotice(true);
+                      }
+                    }}
+                    onChange={(e) => {
+                      setRegContactNotice(/[^0-9]/.test(e.target.value));
+                      setRegContact(e.target.value.replace(/[^0-9]/g, '').slice(0, 11));
+                    }}
                     placeholder="0917XXXXXXX"
                     className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
                   />
                 </div>
+                {regContactNotice && (
+                  <p className="mt-1 text-xs text-amber-700" role="status" aria-live="polite">
+                    {isFil ? 'Mga numero lamang ang puwedeng ilagay sa mobile number.' : 'Mobile number accepts digits only.'}
+                  </p>
+                )}
               </div>
             </div>
 

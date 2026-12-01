@@ -33,7 +33,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [documentsError, setDocumentsError] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState<'documents' | 'fairness' | 'admin-requests' | 'evaluation'>('documents');
+  const [activeSection, setActiveSection] = useState<'documents' | 'fairness' | 'dashboard' | 'admin-requests' | 'evaluation'>('documents');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDocForReqEdit, setSelectedDocForReqEdit] = useState<DocumentItem | null>(null);
   const [requestingDoc, setRequestingDoc] = useState<DocumentItem | null>(null);
@@ -53,7 +53,7 @@ export default function App() {
       setUser(userData);
       setDocuments(docsData);
       if (userData && userData.role !== 'resident') {
-        setActiveSection('admin-requests');
+        setActiveSection('dashboard');
       }
     } catch (err) {
       console.error('Error loading initial data:', err);
@@ -76,7 +76,7 @@ export default function App() {
 
   const handleAuthSuccess = (authenticatedUser: User) => {
     setUser(authenticatedUser);
-    setActiveSection(authenticatedUser.role === 'resident' ? 'documents' : 'admin-requests');
+    setActiveSection(authenticatedUser.role === 'resident' ? 'documents' : 'dashboard');
     showToast(
       isFil
         ? `Maligayang pagdating, ${authenticatedUser.full_name}!`
@@ -354,6 +354,10 @@ export default function App() {
         )}
 
         {/* SECTION 3: STAFF/ADMIN REQUEST MANAGEMENT */}
+        {activeSection === 'dashboard' && user && user.role !== 'resident' && (
+          <AdminRequestsView language={language} showDashboard />
+        )}
+
         {activeSection === 'admin-requests' && user && user.role !== 'resident' && (
           <AdminRequestsView language={language} />
         )}

@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   Sun,
   Moon,
+  LayoutDashboard,
   type LucideIcon,
 } from 'lucide-react';
 import logoUrl from '../assets/images/logo.png';
@@ -70,9 +71,15 @@ export const Header: React.FC<HeaderProps> = ({
     }
   }, [darkMode]);
 
-  // Keep the admin request dashboard as the landing page while exposing survey results.
+  // Keep dashboard, request management, and survey navigation separate for staff and admins.
   const subnavItems: Array<SubNavItem | null> = isAdmin
     ? [
+        {
+          id: 'dashboard',
+          label: 'Dashboard',
+          onClick: () => onNavigate('dashboard'),
+          active: activeSection === 'dashboard',
+        },
         {
           id: 'admin-requests',
           label: isFil ? 'Pamamahala' : 'Manage',
@@ -87,6 +94,14 @@ export const Header: React.FC<HeaderProps> = ({
         },
       ]
     : [
+      canManageRequests
+        ? {
+            id: 'dashboard',
+            label: 'Dashboard',
+            onClick: () => onNavigate('dashboard'),
+            active: activeSection === 'dashboard',
+          }
+        : null,
         {
           id: 'documents',
           label: isFil ? 'Dokumento' : 'Documents',
@@ -128,6 +143,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   const visibleSubnavItems = subnavItems.filter((item): item is SubNavItem => item !== null);
   const navIcons: Record<string, LucideIcon> = {
+    dashboard: LayoutDashboard,
     documents: FileText,
     requests: ClipboardList,
     'admin-requests': ClipboardCheck,
@@ -168,7 +184,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Zone 1: Logo / Wordmark / Brand */}
         <button
           type="button"
-          onClick={() => onNavigate('documents')}
+          onClick={() => onNavigate(user && user.role !== 'resident' ? 'dashboard' : 'documents')}
           className="flex flex-1 items-center gap-2.5 sm:gap-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-emerald-950 rounded-lg group min-w-0 cursor-pointer"
         >
           <img

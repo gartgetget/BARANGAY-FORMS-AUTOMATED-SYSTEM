@@ -83,7 +83,7 @@ export async function login(identifier: string, password: string): Promise<{ use
 export async function register(payload: {
   full_name: string;
   username: string;
-  email: string;
+  email?: string;
   password: string;
   contact_number: string;
   address_purok: string;
@@ -209,7 +209,8 @@ export async function updateRequestStatus(
   remarks?: string,
   paymentVerified?: boolean,
   idVerified?: boolean,
-  idVerificationRemarks?: string
+  idVerificationRemarks?: string,
+  releasedAt?: string
 ): Promise<{ request: RequestItem; message: string; sms_notification?: { status: 'sent' | 'mocked' | 'failed' | 'skipped'; error?: string } }> {
   const data = await request<{ message: string; request: RequestItem; sms_notification?: { status: 'sent' | 'mocked' | 'failed' | 'skipped'; error?: string } }>(`/api/requests/${requestId}/status`, {
     method: 'PUT',
@@ -219,6 +220,7 @@ export async function updateRequestStatus(
       payment_verified: paymentVerified,
       id_verified: idVerified,
       id_verification_remarks: idVerificationRemarks,
+      released_at: releasedAt,
     }),
   });
   return data;
