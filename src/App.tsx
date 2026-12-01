@@ -15,6 +15,7 @@ import { MyRequestsModal } from './components/MyRequestsModal.tsx';
 import { FairnessScheduleView } from './components/FairnessScheduleView.tsx';
 import { AdminRequestsView } from './components/AdminRequestsView.tsx';
 import { TamEvaluationView } from './components/TamEvaluationView.tsx';
+import { StaffAssistant } from './components/StaffAssistant.tsx';
 import {
   ShieldCheck,
   Search,
@@ -406,6 +407,8 @@ export default function App() {
         language={language}
         onAuthSuccess={handleAuthSuccess}
       />
+
+      {user && <StaffAssistant language={language} />}
 
       {/* Civic Footer */}
       <footer className="bg-white border-t border-slate-200 py-8 px-4 sm:px-6 mt-12 text-xs text-slate-500">

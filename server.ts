@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from 'express';
+import { GoogleGenAI } from '@google/genai';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import net from 'net';
@@ -175,6 +176,107 @@ async function createApp() {
     }
     next();
   };
+
+  app.post('/api/assistant', authenticateToken, async (req: Request, res: Response) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        error: 'AI assistant is not configured. Add GEMINI_API_KEY to the server environment.',
+      });
+    }
+
+    const messages = req.body?.messages;
+    if (
+      !Array.isArray(messages) ||
+      messages.length === 0 ||
+      messages.length > 10 ||
+      messages.some((message: unknown) =>
+        !message ||
+        typeof message !== 'object' ||
+        !('role' in message) ||
+        !('text' in message) ||
+        !['user', 'assistant'].includes(String(message.role)) ||
+        typeof message.text !== 'string' ||
+        !message.text.trim() ||
+        message.text.length > 2000
+      ) ||
+      messages[messages.length - 1].role !== 'user'
+    ) {
+      return res.status(400).json({ error: 'Send up to 10 valid chat messages, with your latest message last.' });
+    }
+
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
+      const fallbackModel = model === 'gemini-3.1-flash-lite'
+        ? 'gemini-3.5-flash-lite'
+        : 'gemini-3.1-flash-lite';
+      const assistantInstructions = req.user?.role === 'resident'
+        ? [
+            'You are the Barangay Kaong resident assistant.',
+            'Help residents understand how to browse the document catalog, review requirements, submit requests, and track request statuses.',
+            'Explain statuses in plain language: Submitted, Under Review, Needs Correction, Approved, Ready for Pickup, Released, and Rejected.',
+            'Answer clearly and concisely. Reply in the language used by the user, including Filipino when appropriate.',
+            'You cannot look up a resident’s account or request, access records, submit or change requests, or perform actions in the system.',
+            'Do not ask users to share tracking numbers, passwords, API keys, or sensitive personal information.',
+            'For official policy, eligibility, or legal decisions not specified here, advise the user to confirm with the barangay office.',
+          ].join(' ')
+        : [
+            'You are the Barangay Kaong system assistant for authorized barangay staff and administrators.',
+            'Help with the web system, document request processing, and the statuses: Submitted, Under Review, Needs Correction, Approved, Ready for Pickup, Released, and Rejected.',
+            'Answer clearly and concisely. Reply in the language used by the user, including Filipino when appropriate.',
+            'Do not claim to access the database, resident records, or perform actions in the system.',
+            'Do not ask users to share passwords, API keys, or sensitive personal information.',
+            'For legal, financial, or official policy decisions not specified here, advise the user to confirm with the barangay office.',
+          ].join(' ');
+      const contents = messages.map((message: { role: 'user' | 'assistant'; text: string }) => ({
+          role: message.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: message.text }],
+        }));
+      const generateReply = (modelName: string) => ai.models.generateContent({
+        model: modelName,
+        contents,
+        config: {
+          systemInstruction: assistantInstructions,
+          maxOutputTokens: 600,
+          temperature: 0.4,
+        },
+      });
+      let response: Awaited<ReturnType<typeof ai.models.generateContent>>;
+      try {
+        response = await generateReply(model);
+      } catch (err) {
+        const status = typeof err === 'object' && err !== null && 'status' in err
+          ? Number(err.status)
+          : undefined;
+        if (status !== 503) throw err;
+        console.warn(`[Barangay Kaong System] Gemini model ${model} is busy; retrying with ${fallbackModel}.`);
+        response = await generateReply(fallbackModel);
+      }
+
+      const reply = response.text?.trim();
+      if (!reply) {
+        return res.status(502).json({ error: 'The AI assistant returned an empty response. Please try again.' });
+      }
+
+      return res.json({ reply });
+    } catch (err) {
+      const status = typeof err === 'object' && err !== null && 'status' in err
+        ? Number(err.status)
+        : undefined;
+      console.error('[Barangay Kaong System] Gemini assistant request failed:', {
+        status,
+        errorName: err instanceof Error ? err.name : 'UnknownError',
+      });
+      if (status === 429) {
+        return res.status(429).json({ error: 'The Gemini free-tier request limit was reached. Please try again later.' });
+      }
+      if (status === 503) {
+        return res.status(503).json({ error: 'Gemini is busy right now. Please try again in a moment.' });
+      }
+      return res.status(502).json({ error: 'The AI assistant is temporarily unavailable. Please try again later.' });
+    }
+  });
 
   // --- AUTH ROUTES ---
 

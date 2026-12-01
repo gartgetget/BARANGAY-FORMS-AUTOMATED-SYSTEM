@@ -23,6 +23,11 @@ export function removeStoredToken(): void {
   localStorage.removeItem(TOKEN_KEY);
 }
 
+export interface AssistantChatMessage {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
@@ -64,6 +69,14 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   return data as T;
+}
+
+export async function sendAssistantMessage(messages: AssistantChatMessage[]): Promise<string> {
+  const data = await request<{ reply: string }>('/api/assistant', {
+    method: 'POST',
+    body: JSON.stringify({ messages }),
+  });
+  return data.reply;
 }
 
 export async function login(identifier: string, password: string): Promise<{ user: User; token: string }> {
