@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AdminRequestItem, Language } from '../types.ts';
 import { deleteRequests, fetchAllRequests, fetchRequestDetails, updateRequestStatus } from '../api.ts';
+import logoUrl from '../assets/images/logo.png';
 import {
   MonitorPlay,
   Search,
@@ -350,17 +351,102 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language, 
     if (filtered.length === 0) return;
     setExporting('excel');
     try {
-      const XLSX = await import('xlsx');
+      const ExcelJS = await import('exceljs');
       const rows = reportRows();
-      const worksheet = XLSX.utils.json_to_sheet(rows);
-      worksheet['!cols'] = [
-        { wch: 6 }, { wch: 18 }, { wch: 10 }, { wch: 24 }, { wch: 16 },
-        { wch: 16 }, { wch: 20 }, { wch: 24 }, { wch: 30 }, { wch: 16 },
-        { wch: 14 }, { wch: 14 },
+      const columns = Object.keys(rows[0]);
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = 'Barangay Kaong';
+      workbook.created = new Date();
+
+      const worksheet = workbook.addWorksheet('Requests Report');
+      worksheet.columns = columns.map((key, index) => ({
+        key,
+        width: [6, 18, 10, 24, 16, 16, 20, 24, 30, 16, 14, 14][index] ?? 16,
+      }));
+
+      const titleRow = 1;
+      const subtitleRow = 2;
+      const filterRow = 4;
+      const headerRow = 6;
+      worksheet.mergeCells(titleRow, 2, titleRow, columns.length);
+      worksheet.mergeCells(subtitleRow, 2, subtitleRow, columns.length);
+      worksheet.mergeCells(filterRow, 1, filterRow, columns.length);
+      worksheet.getCell('B1').value = 'Barangay Kaong - Document Requests Report';
+      worksheet.getCell('B1').font = { name: 'Arial', size: 16, bold: true, color: { argb: 'FF1565D8' } };
+      worksheet.getCell('B1').alignment = { vertical: 'middle' };
+      worksheet.getCell('B2').value = `Generated: ${new Date().toLocaleString()}`;
+      worksheet.getCell('B2').font = { name: 'Arial', size: 9, color: { argb: 'FF475569' } };
+      worksheet.getCell('B2').alignment = { vertical: 'middle' };
+      worksheet.getRow(titleRow).height = 34;
+      worksheet.getRow(subtitleRow).height = 20;
+
+      const filterParts = [
+        `Status: ${statusFilter === 'All' ? 'All' : statusLabel(statusFilter, language)}`,
+        dateFrom || dateTo
+          ? `${dateField === 'released_at' ? 'Release date' : 'Request date'}: ${dateFrom || 'start'} to ${dateTo || 'today'}`
+          : 'Date range: All',
+        `Records: ${filtered.length}`,
       ];
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Requests Report');
-      XLSX.writeFile(workbook, `barangay-kaong-requests-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      worksheet.getCell(filterRow, 1).value = filterParts.join('  |  ');
+      worksheet.getCell(filterRow, 1).font = { name: 'Arial', size: 9, color: { argb: 'FF1E293B' } };
+      worksheet.getRow(filterRow).height = 20;
+
+      const headers = worksheet.getRow(headerRow);
+      headers.values = [undefined, ...columns];
+      headers.height = 24;
+      headers.eachCell((cell) => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1565D8' } };
+        cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      });
+
+      rows.forEach((row) => {
+        worksheet.addRow(Object.values(row));
+      });
+      worksheet.autoFilter = {
+        from: { row: headerRow, column: 1 },
+        to: { row: headerRow + rows.length, column: columns.length },
+      };
+      worksheet.views = [{ state: 'frozen', ySplit: headerRow }];
+      worksheet.pageSetup = {
+        orientation: 'landscape',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+      };
+
+      const logoResponse = await fetch(logoUrl);
+      if (!logoResponse.ok) {
+        throw new Error('Could not load the Barangay Kaong logo for the Excel report.');
+      }
+      const logoBlob = await logoResponse.blob();
+      const logoDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') resolve(reader.result);
+          else reject(new Error('Could not prepare the Barangay Kaong logo for the Excel report.'));
+        };
+        reader.onerror = () => reject(reader.error || new Error('Could not read the Barangay Kaong logo.'));
+        reader.readAsDataURL(logoBlob);
+      });
+      const logoImageId = workbook.addImage({
+        base64: logoDataUrl,
+        extension: 'png',
+      });
+      worksheet.addImage(logoImageId, {
+        tl: { col: 0, row: 0 },
+        ext: { width: 40, height: 40 },
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const downloadUrl = URL.createObjectURL(new Blob([new Uint8Array(buffer)], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      }));
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = `barangay-kaong-requests-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
     } catch (err: any) {
       alert(err?.message || 'Failed to export Excel report.');
     } finally {
@@ -379,10 +465,30 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language, 
       const autoTable = autoTableModule.default;
       const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
 
-      doc.setFontSize(15);
-      doc.text('Barangay Kaong - Document Requests Report', 30, 36);
+      const logoResponse = await fetch(logoUrl);
+      if (!logoResponse.ok) {
+        throw new Error('Could not load the Barangay Kaong logo for the PDF report.');
+      }
+      const logoBlob = await logoResponse.blob();
+      const logoDataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') resolve(reader.result);
+          else reject(new Error('Could not prepare the Barangay Kaong logo for the PDF report.'));
+        };
+        reader.onerror = () => reject(reader.error || new Error('Could not read the Barangay Kaong logo.'));
+        reader.readAsDataURL(logoBlob);
+      });
+
+      doc.addImage(logoDataUrl, 'PNG', 30, 18, 42, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(21, 101, 216);
+      doc.setFontSize(16);
+      doc.text('Barangay Kaong - Document Requests Report', 82, 35);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(71, 85, 105);
       doc.setFontSize(9);
-      doc.text(`Generated: ${new Date().toLocaleString()}`, 30, 52);
+      doc.text(`Generated: ${new Date().toLocaleString()}`, 82, 52);
       const filterParts = [
         `Status: ${statusFilter === 'All' ? 'All' : statusLabel(statusFilter, language)}`,
         dateFrom || dateTo
@@ -390,10 +496,11 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language, 
           : 'Date range: All',
         `Records: ${filtered.length}`,
       ];
-      doc.text(filterParts.join('  |  '), 30, 66);
+      doc.setTextColor(30, 41, 59);
+      doc.text(filterParts.join('  |  '), 30, 74);
 
       autoTable(doc, {
-        startY: 80,
+        startY: 86,
         head: [['No.', 'Tracking No.', 'Resident', 'Document', 'Status', 'Request Date', 'Release Date']],
         body: filtered.map((r, index) => [
           String(index + 1),
@@ -405,7 +512,7 @@ export const AdminRequestsView: React.FC<AdminRequestsViewProps> = ({ language, 
           formatReportDate(r.released_at),
         ]),
         styles: { fontSize: 8, cellPadding: 4 },
-        headStyles: { fillColor: [6, 78, 59], textColor: 255, fontStyle: 'bold' },
+        headStyles: { fillColor: [21, 101, 216], textColor: 255, fontStyle: 'bold' },
         alternateRowStyles: { fillColor: [240, 253, 244] },
         margin: { left: 30, right: 30 },
       });

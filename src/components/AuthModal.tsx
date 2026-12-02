@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Language, User } from '../types.ts';
 import { login, register } from '../api.ts';
-import { X, Lock, Phone, MapPin, User as UserIcon, CheckCircle, Shield, AlertCircle } from 'lucide-react';
+import { X, Lock, Phone, MapPin, User as UserIcon, Shield, AlertCircle } from 'lucide-react';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -18,6 +18,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 }) => {
   const isFil = language === 'fil';
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
+  const [loginRole, setLoginRole] = useState<'resident' | 'staff-admin'>('resident');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,7 +43,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setError(null);
     setLoading(true);
     try {
-      const data = await login(loginIdentifier, loginPassword);
+      const data = await login(loginIdentifier, loginPassword, loginRole);
       onAuthSuccess(data.user);
       onClose();
     } catch (err: any) {
@@ -133,62 +134,95 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {/* Tab 1: Login */}
         {activeTab === 'login' && (
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                {isFil ? 'Username o Email' : 'Username or Email'}
-              </label>
-              <div className="relative">
-                <UserIcon className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-                <input
-                  type="text"
-                  required
-                  value={loginIdentifier}
-                  onChange={(e) => setLoginIdentifier(e.target.value)}
-                  placeholder="admin or admin@kaong.gov.ph"
-                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
-                />
+          <div>
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <p className="mb-2 text-xs font-bold text-slate-700">
+                  {isFil ? 'Pumili ng uri ng account' : 'Choose your account type'}
+                </p>
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label={isFil ? 'Uri ng account' : 'Account type'}>
+                  <button
+                    type="button"
+                    aria-pressed={loginRole === 'resident'}
+                    onClick={() => { setLoginRole('resident'); setError(null); }}
+                    className={`rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-semibold transition-colors ${
+                      loginRole === 'resident'
+                        ? 'border-emerald-700 bg-emerald-50 text-emerald-900'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {isFil ? 'Residente' : 'Resident'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={loginRole === 'staff-admin'}
+                    onClick={() => { setLoginRole('staff-admin'); setError(null); }}
+                    className={`rounded-xl border px-3 py-2.5 text-xs sm:text-sm font-semibold transition-colors ${
+                      loginRole === 'staff-admin'
+                        ? 'border-emerald-700 bg-emerald-50 text-emerald-900'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {isFil ? 'Staff / Admin' : 'Staff / Admin'}
+                  </button>
+                </div>
               </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                {isFil ? 'Password' : 'Password'}
-              </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-                <input
-                  type="password"
-                  required
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
-                />
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {isFil ? 'Username o Email' : 'Username or Email'}
+                </label>
+                <div className="relative">
+                  <UserIcon className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                  <input
+                    type="text"
+                    required
+                    value={loginIdentifier}
+                    onChange={(e) => setLoginIdentifier(e.target.value)}
+                    placeholder="admin or admin@kaong.gov.ph"
+                    className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 active:scale-98 text-white font-bold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
-            >
-              {loading ? (isFil ? 'Sumusuri...' : 'Logging in...') : (isFil ? 'Pumasok sa Portal' : 'Sign In to Portal')}
-            </button>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {isFil ? 'Password' : 'Password'}
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                  <input
+                    type="password"
+                    required
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
 
-            <div className="text-center pt-2">
-              <span className="text-xs text-slate-500">
-                {isFil ? 'Wala pang account? ' : "Don't have an account? "}
-              </span>
               <button
-                type="button"
-                onClick={() => setActiveTab('register')}
-                className="text-xs font-bold text-emerald-800 hover:underline"
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 bg-emerald-800 hover:bg-emerald-900 active:scale-98 text-white font-bold text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
               >
-                {isFil ? 'Magrehistro rito' : 'Register here'}
+                {loading ? (isFil ? 'Sumusuri...' : 'Logging in...') : (isFil ? 'Pumasok sa Portal' : 'Sign In to Portal')}
               </button>
-            </div>
-          </form>
+
+              <div className="text-center pt-2">
+                <span className="text-xs text-slate-500">
+                  {isFil ? 'Wala pang account? ' : "Don't have an account? "}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => { setActiveTab('register'); setError(null); }}
+                  className="text-xs font-bold text-emerald-800 hover:underline"
+                >
+                  {isFil ? 'Magrehistro rito' : 'Register here'}
+                </button>
+              </div>
+            </form>
+          </div>
         )}
 
         {/* Tab 2: Register as Resident */}

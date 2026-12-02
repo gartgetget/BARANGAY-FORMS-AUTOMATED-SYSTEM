@@ -170,6 +170,55 @@ async function createApp() {
     }
   };
 
+  const authenticateOptionalToken = (req: Request, res: Response, next: NextFunction) => {
+    if (!req.headers.authorization) return next();
+    return authenticateToken(req, res, next);
+  };
+
+  const guestAssistantRequests = new Map<string, { count: number; resetAt: number }>();
+  const assistantSpeechRequests = new Map<string, { count: number; resetAt: number }>();
+  const limitGuestAssistantRequests = (req: Request, res: Response, next: NextFunction) => {
+    if (req.user) return next();
+
+    const now = Date.now();
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const usage = guestAssistantRequests.get(clientIp);
+    if (!usage || usage.resetAt <= now) {
+      guestAssistantRequests.set(clientIp, { count: 1, resetAt: now + 60_000 });
+    } else if (usage.count >= 8) {
+      return res.status(429).json({ error: 'Please wait a minute before asking the guest assistant more questions.' });
+    } else {
+      usage.count += 1;
+    }
+
+    if (guestAssistantRequests.size > 1000) {
+      for (const [ip, entry] of guestAssistantRequests) {
+        if (entry.resetAt <= now) guestAssistantRequests.delete(ip);
+      }
+    }
+    return next();
+  };
+
+  const limitAssistantSpeechRequests = (req: Request, res: Response, next: NextFunction) => {
+    const now = Date.now();
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const usage = assistantSpeechRequests.get(clientIp);
+    if (!usage || usage.resetAt <= now) {
+      assistantSpeechRequests.set(clientIp, { count: 1, resetAt: now + 60_000 });
+    } else if (usage.count >= 12) {
+      return res.status(429).json({ error: 'Please wait a minute before generating more assistant audio.' });
+    } else {
+      usage.count += 1;
+    }
+
+    if (assistantSpeechRequests.size > 1000) {
+      for (const [ip, entry] of assistantSpeechRequests) {
+        if (entry.resetAt <= now) assistantSpeechRequests.delete(ip);
+      }
+    }
+    return next();
+  };
+
   const requireStaffOrAdmin = (req: Request, res: Response, next: NextFunction) => {
     if (!req.user || (req.user.role !== 'staff' && req.user.role !== 'admin')) {
       return res.status(403).json({ error: 'Access denied. Barangay staff privileges required.' });
@@ -177,7 +226,7 @@ async function createApp() {
     next();
   };
 
-  app.post('/api/assistant', authenticateToken, async (req: Request, res: Response) => {
+  app.post('/api/assistant', authenticateOptionalToken, limitGuestAssistantRequests, async (req: Request, res: Response) => {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
       return res.status(503).json({
@@ -211,7 +260,16 @@ async function createApp() {
       const fallbackModel = model === 'gemini-3.1-flash-lite'
         ? 'gemini-3.5-flash-lite'
         : 'gemini-3.1-flash-lite';
-      const assistantInstructions = req.user?.role === 'resident'
+      const assistantInstructions = !req.user
+        ? [
+            'You are the public Barangay Kaong portal help assistant.',
+            'Help visitors understand how to sign in, register as a resident, browse the public document catalog, and prepare for barangay services.',
+            'Answer warmly, naturally, and concisely in the language used by the visitor, including Filipino when appropriate. Do not provide duplicate translations unless asked.',
+            'You cannot look up accounts or request records, access private information, or perform actions in the system.',
+            'Never ask for passwords, account identifiers, API keys, or sensitive personal information.',
+            'For official policy or eligibility decisions not specified here, advise the visitor to contact the barangay office.',
+          ].join(' ')
+        : req.user.role === 'resident'
         ? [
             'You are the Barangay Kaong resident assistant.',
             'Help residents understand how to browse the document catalog, review requirements, submit requests, and track request statuses.',
@@ -275,6 +333,92 @@ async function createApp() {
         return res.status(503).json({ error: 'Gemini is busy right now. Please try again in a moment.' });
       }
       return res.status(502).json({ error: 'The AI assistant is temporarily unavailable. Please try again later.' });
+    }
+  });
+
+  app.post('/api/assistant/speech', authenticateOptionalToken, limitAssistantSpeechRequests, async (req: Request, res: Response) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        error: 'AI speech is not configured. Add GEMINI_API_KEY to the server environment.',
+      });
+    }
+
+    const { text, language } = req.body ?? {};
+    if (
+      typeof text !== 'string' ||
+      !text.trim() ||
+      text.length > 4000 ||
+      !['fil-PH', 'en-US'].includes(language)
+    ) {
+      return res.status(400).json({ error: 'Send assistant text up to 4,000 characters and a supported language.' });
+    }
+
+    const speechText = text
+      .replace(/^\s*\**\s*\(?\s*(?:note|paalala)\s*:\s*/i, '')
+      .replace(/\*+/g, '')
+      .replace(/[()]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!speechText) {
+      return res.status(400).json({ error: 'There is no readable assistant text to speak.' });
+    }
+
+    try {
+      const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
+      const style = language === 'fil-PH'
+        ? 'Use a natural adult masculine voice. Speak in conversational Filipino (Tagalog) with clear Filipino pronunciation and a warm, friendly tone. Use natural Filipino-English code-switching for English names and terms. Read only the provided text; do not translate or add a heading.'
+        : 'Use a natural adult masculine voice. Speak in conversational English with clear pronunciation and a warm, friendly tone. Read only the provided text; do not translate or add a heading.';
+      const generateSpeech = (model: string) => ai.interactions.create({
+        model,
+        input: [{
+          type: 'user_input',
+          content: [{
+            type: 'text',
+            text: speechText,
+            annotations: [{ type: 'speech_metadata', style }],
+          }],
+        }],
+        response_format: { type: 'audio', mime_type: 'audio/wav' },
+        generation_config: { speech_config: [{ voice: 'Charon' }] },
+        store: false,
+      });
+      let interaction: Awaited<ReturnType<typeof generateSpeech>>;
+      try {
+        interaction = await generateSpeech('gemini-3.8-flash-tts');
+      } catch (err) {
+        const status = typeof err === 'object' && err !== null && 'status' in err
+          ? Number(err.status)
+          : undefined;
+        if (status !== 429 && status !== 503) throw err;
+        console.warn('[Barangay Kaong System] Primary Gemini TTS model is unavailable; retrying with Flash-Lite TTS.');
+        interaction = await generateSpeech('gemini-3.8-flash-lite-tts');
+      }
+
+      const audioBase64 = interaction.output_audio?.data;
+      if (!audioBase64) {
+        return res.status(502).json({ error: 'The speech service returned no audio. Please try again.' });
+      }
+
+      return res.json({
+        audioBase64,
+        mimeType: interaction.output_audio?.mime_type || 'audio/wav',
+      });
+    } catch (err) {
+      const status = typeof err === 'object' && err !== null && 'status' in err
+        ? Number(err.status)
+        : undefined;
+      console.error('[Barangay Kaong System] Gemini speech generation failed:', {
+        status,
+        errorName: err instanceof Error ? err.name : 'UnknownError',
+      });
+      if (status === 429) {
+        return res.status(429).json({ error: 'The Gemini audio generation limit was reached. Please try again later.' });
+      }
+      if (status === 503) {
+        return res.status(503).json({ error: 'Gemini speech is busy right now. Please try again in a moment.' });
+      }
+      return res.status(502).json({ error: 'Could not generate fluent assistant audio. Please try again.' });
     }
   });
 
@@ -373,11 +517,14 @@ async function createApp() {
   // Login
   app.post('/api/auth/login', async (req: Request, res: Response) => {
     try {
-      const { username, email, identifier, password } = req.body;
+      const { username, email, identifier, password, expected_role } = req.body;
       const rawIdentifier = String(identifier ?? username ?? email ?? '').toLowerCase().trim();
 
       if (!rawIdentifier || !password) {
         return res.status(400).json({ error: 'Username/email and password are required.' });
+      }
+      if (expected_role !== undefined && !['resident', 'staff-admin'].includes(expected_role)) {
+        return res.status(400).json({ error: 'Choose a valid account type.' });
       }
 
       const isEmailLogin = rawIdentifier.includes('@');
@@ -393,6 +540,16 @@ async function createApp() {
       const passwordValid = await bcrypt.compare(password, user.password_hash);
       if (!passwordValid) {
         return res.status(401).json({ error: 'Invalid username/email or password.' });
+      }
+      if (
+        (expected_role === 'resident' && user.role !== 'resident') ||
+        (expected_role === 'staff-admin' && user.role !== 'staff' && user.role !== 'admin')
+      ) {
+        return res.status(403).json({
+          error: expected_role === 'resident'
+            ? 'This is not a resident account. Choose Staff / Admin sign in.'
+            : 'This is not a staff or admin account. Choose Resident sign in.',
+        });
       }
 
       // Backfill a username for legacy accounts that only stored an email.

@@ -79,11 +79,25 @@ export async function sendAssistantMessage(messages: AssistantChatMessage[]): Pr
   return data.reply;
 }
 
-export async function login(identifier: string, password: string): Promise<{ user: User; token: string }> {
+export async function synthesizeAssistantSpeech(
+  text: string,
+  language: 'fil-PH' | 'en-US',
+): Promise<{ audioBase64: string; mimeType: string }> {
+  return request<{ audioBase64: string; mimeType: string }>('/api/assistant/speech', {
+    method: 'POST',
+    body: JSON.stringify({ text, language }),
+  });
+}
+
+export async function login(
+  identifier: string,
+  password: string,
+  expectedRole?: 'resident' | 'staff-admin',
+): Promise<{ user: User; token: string }> {
   const normalized = identifier.trim();
   const payload = normalized.includes('@')
-    ? { email: normalized, password }
-    : { username: normalized, password };
+    ? { email: normalized, password, expected_role: expectedRole }
+    : { username: normalized, password, expected_role: expectedRole };
 
   const data = await request<{ user: User; token: string }>('/api/auth/login', {
     method: 'POST',
