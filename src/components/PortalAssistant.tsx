@@ -1,6 +1,6 @@
 import React, { FormEvent, useEffect, useRef, useState } from 'react';
 import { Bot, Loader2, Send, Volume2, VolumeX, X } from 'lucide-react';
-import { AssistantChatMessage, sendAssistantMessage, synthesizeAssistantSpeech } from '../api.ts';
+import { AssistantChatMessage, sendAssistantMessage, streamAssistantSpeech } from '../api.ts';
 import { Language } from '../types.ts';
 import animatedAvatarUrl from '../gif/animated.mp4';
 
@@ -132,13 +132,15 @@ export const PortalAssistant: React.FC<PortalAssistantProps> = ({ language, isAu
   const [audioLoading, setAudioLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
-  const audioSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const audioSourcesRef = useRef(new Set<AudioBufferSourceNode>());
+  const speechAbortRef = useRef<AbortController | null>(null);
   const speechRequestIdRef = useRef(0);
 
   useEffect(() => {
     return () => {
       speechRequestIdRef.current += 1;
-      audioSourceRef.current?.stop();
+      speechAbortRef.current?.abort();
+      audioSourcesRef.current.forEach((source) => source.stop());
       void audioContextRef.current?.close();
     };
   }, []);
@@ -148,16 +150,17 @@ export const PortalAssistant: React.FC<PortalAssistantProps> = ({ language, isAu
   }, [messages, isOpen]);
 
   const clearActiveAudio = () => {
-    const source = audioSourceRef.current;
-    if (source) {
-      audioSourceRef.current = null;
+    audioSourcesRef.current.forEach((source) => {
       source.stop();
       source.disconnect();
-    }
+    });
+    audioSourcesRef.current.clear();
   };
 
   const stopSpeech = () => {
     speechRequestIdRef.current += 1;
+    speechAbortRef.current?.abort();
+    speechAbortRef.current = null;
     setAudioLoading(false);
     clearActiveAudio();
   };
@@ -190,45 +193,66 @@ export const PortalAssistant: React.FC<PortalAssistantProps> = ({ language, isAu
     if (!audioContext) return;
 
     const requestId = ++speechRequestIdRef.current;
+    speechAbortRef.current?.abort();
+    const abortController = new AbortController();
+    speechAbortRef.current = abortController;
     clearActiveAudio();
     setAudioNotice(null);
     setAudioLoading(true);
 
     try {
       await audioContext.resume();
-      const { audioBase64 } = await synthesizeAssistantSpeech(
+      let nextStartTime = audioContext.currentTime + 0.05;
+      let carryByte: number | null = null;
+      await streamAssistantSpeech(
         cleanSpeechText(text),
-        filipino ? 'fil-PH' : 'en-US'
-      );
-      if (requestId !== speechRequestIdRef.current) return;
+        filipino ? 'fil-PH' : 'en-US',
+        abortController.signal,
+        (chunk) => {
+          if (requestId !== speechRequestIdRef.current) return;
+          let bytes = chunk;
+          if (carryByte !== null) {
+            const combined = new Uint8Array(chunk.length + 1);
+            combined[0] = carryByte;
+            combined.set(chunk, 1);
+            bytes = combined;
+            carryByte = null;
+          }
+          if (bytes.length % 2 !== 0) {
+            carryByte = bytes[bytes.length - 1];
+            bytes = bytes.subarray(0, bytes.length - 1);
+          }
+          if (!bytes.length) return;
 
-      const binary = window.atob(audioBase64);
-      const audioBytes = new Uint8Array(binary.length);
-      for (let index = 0; index < binary.length; index += 1) {
-        audioBytes[index] = binary.charCodeAt(index);
-      }
+          const sampleCount = bytes.length / 2;
+          const audioBuffer = audioContext.createBuffer(1, sampleCount, 24000);
+          const samples = audioBuffer.getChannelData(0);
+          const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          for (let sample = 0; sample < sampleCount; sample += 1) {
+            samples[sample] = view.getInt16(sample * 2, true) / 32768;
+          }
 
-      const decodedAudio = await audioContext.decodeAudioData(audioBytes.buffer.slice(0));
-      if (requestId !== speechRequestIdRef.current) return;
-
-      const source = audioContext.createBufferSource();
-      source.buffer = decodedAudio;
-      source.connect(audioContext.destination);
-      source.onended = () => {
-        if (audioSourceRef.current === source) {
-          audioSourceRef.current = null;
-          source.disconnect();
+          const source = audioContext.createBufferSource();
+          source.buffer = audioBuffer;
+          source.connect(audioContext.destination);
+          source.onended = () => {
+            audioSourcesRef.current.delete(source);
+            source.disconnect();
+          };
+          audioSourcesRef.current.add(source);
+          nextStartTime = Math.max(nextStartTime, audioContext.currentTime + 0.025);
+          source.start(nextStartTime);
+          nextStartTime += audioBuffer.duration;
         }
-      };
-      audioSourceRef.current = source;
-      source.start();
+      );
     } catch (err) {
-      if (requestId !== speechRequestIdRef.current) return;
+      if (requestId !== speechRequestIdRef.current || abortController.signal.aborted) return;
       clearActiveAudio();
       setAudioNotice(err instanceof Error
         ? err.message
         : (isFil ? 'Hindi nagawa ang audio. Subukan muli.' : 'Could not generate the audio. Please try again.'));
     } finally {
+      if (speechAbortRef.current === abortController) speechAbortRef.current = null;
       if (requestId === speechRequestIdRef.current) setAudioLoading(false);
     }
   };

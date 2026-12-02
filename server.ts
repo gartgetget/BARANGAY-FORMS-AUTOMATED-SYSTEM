@@ -364,6 +364,8 @@ async function createApp() {
       return res.status(400).json({ error: 'There is no readable assistant text to speak.' });
     }
 
+    let responseStarted = false;
+    let audioBytesSent = false;
     try {
       const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
       const style = language === 'fil-PH'
@@ -379,31 +381,52 @@ async function createApp() {
             annotations: [{ type: 'speech_metadata', style }],
           }],
         }],
-        response_format: { type: 'audio', mime_type: 'audio/wav' },
+        response_format: { type: 'audio', mime_type: 'audio/l16', sample_rate: 24000 },
         generation_config: { speech_config: [{ voice: 'Charon' }] },
         store: false,
+        stream: true,
       });
-      let interaction: Awaited<ReturnType<typeof generateSpeech>>;
+      const streamSpeech = async (model: string) => {
+        const stream = await generateSpeech(model);
+        for await (const event of stream) {
+          if (event.event_type !== 'step.delta' || event.delta.type !== 'audio' || !event.delta.data) continue;
+
+          if (!responseStarted) {
+            responseStarted = true;
+            res.status(200);
+            res.set({
+              'Content-Type': 'application/octet-stream',
+              'Cache-Control': 'no-cache, no-transform',
+              'X-Content-Type-Options': 'nosniff',
+              'X-Audio-Sample-Rate': '24000',
+              'X-Accel-Buffering': 'no',
+            });
+            res.flushHeaders();
+          }
+
+          const chunk = Buffer.from(event.delta.data, 'base64');
+          audioBytesSent = true;
+          if (!res.write(chunk)) {
+            await new Promise<void>((resolve) => res.once('drain', resolve));
+          }
+        }
+      };
+
       try {
-        interaction = await generateSpeech('gemini-3.8-flash-tts');
+        await streamSpeech('gemini-3.8-flash-lite-tts');
       } catch (err) {
         const status = typeof err === 'object' && err !== null && 'status' in err
           ? Number(err.status)
           : undefined;
-        if (status !== 429 && status !== 503) throw err;
-        console.warn('[Barangay Kaong System] Primary Gemini TTS model is unavailable; retrying with Flash-Lite TTS.');
-        interaction = await generateSpeech('gemini-3.8-flash-lite-tts');
+        if (responseStarted || (status !== 429 && status !== 503)) throw err;
+        console.warn('[Barangay Kaong System] Gemini Flash-Lite TTS is unavailable; retrying with Flash TTS.');
+        await streamSpeech('gemini-3.8-flash-tts');
       }
 
-      const audioBase64 = interaction.output_audio?.data;
-      if (!audioBase64) {
+      if (!audioBytesSent) {
         return res.status(502).json({ error: 'The speech service returned no audio. Please try again.' });
       }
-
-      return res.json({
-        audioBase64,
-        mimeType: interaction.output_audio?.mime_type || 'audio/wav',
-      });
+      return res.end();
     } catch (err) {
       const status = typeof err === 'object' && err !== null && 'status' in err
         ? Number(err.status)
@@ -412,6 +435,9 @@ async function createApp() {
         status,
         errorName: err instanceof Error ? err.name : 'UnknownError',
       });
+      if (responseStarted) {
+        return res.destroy(err instanceof Error ? err : undefined);
+      }
       if (status === 429) {
         return res.status(429).json({ error: 'The Gemini audio generation limit was reached. Please try again later.' });
       }

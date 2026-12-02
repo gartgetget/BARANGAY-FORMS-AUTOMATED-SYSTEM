@@ -79,14 +79,58 @@ export async function sendAssistantMessage(messages: AssistantChatMessage[]): Pr
   return data.reply;
 }
 
-export async function synthesizeAssistantSpeech(
+export async function streamAssistantSpeech(
   text: string,
   language: 'fil-PH' | 'en-US',
-): Promise<{ audioBase64: string; mimeType: string }> {
-  return request<{ audioBase64: string; mimeType: string }>('/api/assistant/speech', {
+  signal: AbortSignal,
+  onAudioChunk: (chunk: Uint8Array) => void,
+): Promise<void> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await fetch('/api/assistant/speech', {
     method: 'POST',
+    headers,
     body: JSON.stringify({ text, language }),
+    signal,
   });
+
+  if (!response.ok) {
+    let message = 'Could not generate assistant audio. Please try again.';
+    try {
+      const data: unknown = await response.json();
+      if (typeof data === 'object' && data !== null && 'error' in data && typeof data.error === 'string') {
+        message = data.error;
+      }
+    } catch {
+      message = `Audio service returned an error (HTTP ${response.status}).`;
+    }
+    throw new Error(message);
+  }
+
+  if (!response.body) {
+    throw new Error('This browser cannot stream assistant audio.');
+  }
+
+  const reader = response.body.getReader();
+  let receivedAudio = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.length > 0) {
+        receivedAudio = true;
+        onAudioChunk(value);
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (!receivedAudio) {
+    throw new Error('The speech service returned no audio. Please try again.');
+  }
 }
 
 export async function login(
